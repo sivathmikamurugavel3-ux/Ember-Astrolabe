@@ -87,8 +87,9 @@ button:focus-visible {
   color: var(--color-gold);
   font-size: clamp(1.75rem, 4vw, 3rem);
   font-weight: 500;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.16em;
   line-height: 1.1;
+  text-transform: uppercase;
   text-shadow: 0 0 1.5rem rgb(215 183 107 / 22%);
 }
 
@@ -126,7 +127,7 @@ button:focus-visible {
   position: absolute;
   z-index: 2;
   display: flex;
-  width: min(88%, 31rem);
+  width: min(88%, 34rem);
   flex-direction: column;
   align-items: center;
   padding: clamp(1.5rem, 5vw, 3rem);
@@ -137,10 +138,24 @@ button:focus-visible {
     var(--color-charcoal);
   box-shadow: var(--shadow-deep), 0 0 2rem rgb(255 122 50 / 9%);
   text-align: center;
-  animation: panel-arrive 450ms ease-out both;
 }
 
-.main-menu h2,
+.menu-subtitle {
+  margin: 0 0 0.9rem;
+  color: var(--color-gold);
+  font-size: clamp(1.15rem, 2.8vw, 1.55rem);
+  letter-spacing: 0.035em;
+  text-shadow: 0 0 1.25rem rgb(215 183 107 / 18%);
+}
+
+.menu-instructions {
+  max-width: 34ch;
+  margin: 0 0 1.7rem;
+  color: var(--color-muted);
+  font-size: clamp(0.9rem, 2vw, 1rem);
+  line-height: 1.7;
+}
+
 .game-over h2 {
   margin: 0 0 0.75rem;
   color: var(--color-ember-bright);
@@ -151,8 +166,15 @@ button:focus-visible {
 .main-menu p,
 .game-over p {
   max-width: 34ch;
-  margin: 0 0 1.5rem;
   color: var(--color-muted);
+}
+
+.game-over p {
+  margin: 0 0 1.5rem;
+}
+
+.main-menu .menu-subtitle {
+  color: var(--color-gold);
 }
 
 #startButton,
@@ -184,6 +206,30 @@ button:focus-visible {
 #restartButton:active,
 #pauseButton:active {
   transform: translateY(0);
+}
+
+#startButton {
+  position: relative;
+  min-width: 13rem;
+  padding: 0.8rem 1.8rem;
+  border-color: rgb(255 197 119 / 78%);
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffb562 0%, #f47e36 55%, #d95a25 100%);
+  box-shadow:
+    0 0 0 1px rgb(215 183 107 / 16%),
+    0 0.45rem 1.5rem rgb(255 106 39 / 30%),
+    inset 0 1px 0 rgb(255 255 255 / 28%);
+  font-family: system-ui, sans-serif;
+  font-size: 0.88rem;
+  font-weight: 750;
+  letter-spacing: 0.15em;
+}
+
+#startButton:hover {
+  box-shadow:
+    0 0 0 1px rgb(255 211 142 / 30%),
+    0 0.55rem 1.8rem rgb(255 106 39 / 45%),
+    inset 0 1px 0 rgb(255 255 255 / 35%);
 }
 
 .game-hud {
@@ -220,6 +266,7 @@ button:focus-visible {
 
 .game-over {
   z-index: 3;
+  animation: panel-arrive 450ms ease-out both;
 }
 
 [hidden] {
@@ -247,6 +294,11 @@ button:focus-visible {
 
   .game-header {
     padding: 0.5rem 0;
+  }
+
+  .game-header h1 {
+    font-size: clamp(1.35rem, 7vw, 2rem);
+    letter-spacing: 0.1em;
   }
 
   .game-stage {

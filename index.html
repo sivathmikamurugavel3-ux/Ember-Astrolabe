@@ -11,7 +11,7 @@
   <body>
     <main class="game-container" id="game">
       <header class="game-header">
-        <h1>Ember Astrolabe</h1>
+        <h1 id="gameTitle">EMBER ASTROLABE</h1>
       </header>
 
       <section class="game-stage" aria-label="Game area">
@@ -24,10 +24,12 @@
           Your browser does not support the canvas element.
         </canvas>
 
-        <section class="main-menu" id="mainMenu" aria-labelledby="menuTitle">
-          <h2 id="menuTitle">A Puzzle Awaits</h2>
-          <p>Align the stars, kindle the embers, and discover the astrolabe's secrets.</p>
-          <button type="button" id="startButton">Begin Adventure</button>
+        <section class="main-menu" id="mainMenu" aria-labelledby="gameTitle">
+          <p class="menu-subtitle">A Journey Through Fire and Stars</p>
+          <p class="menu-instructions">
+            Align the celestial rings to bring the constellations into harmony.
+          </p>
+          <button type="button" id="startButton">START GAME</button>
         </section>
 
         <section class="game-hud" id="gameHud" aria-label="Game status" hidden>
