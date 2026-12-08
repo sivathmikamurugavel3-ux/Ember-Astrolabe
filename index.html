@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="A 2D fantasy arcade puzzle game.">
+    <title>Ember Astrolabe</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="game.js" defer></script>
+  </head>
+  <body>
+    <main class="game-container" id="game">
+      <header class="game-header">
+        <h1>Ember Astrolabe</h1>
+      </header>
+
+      <section class="game-stage" aria-label="Game area">
+        <canvas
+          id="gameCanvas"
+          width="800"
+          height="600"
+          aria-label="Ember Astrolabe game board"
+        >
+          Your browser does not support the canvas element.
+        </canvas>
+
+        <section class="main-menu" id="mainMenu" aria-labelledby="menuTitle">
+          <h2 id="menuTitle">A Puzzle Awaits</h2>
+          <p>Align the stars, kindle the embers, and discover the astrolabe's secrets.</p>
+          <button type="button" id="startButton">Begin Adventure</button>
+        </section>
+
+        <section class="game-hud" id="gameHud" aria-label="Game status" hidden>
+          <p>Score: <output id="scoreValue" aria-live="polite">0</output></p>
+          <p>Level: <output id="levelValue">1</output></p>
+          <p>Lives: <output id="livesValue">3</output></p>
+          <button type="button" id="pauseButton" aria-label="Pause game">Pause</button>
+        </section>
+
+        <section class="game-over" id="gameOver" aria-labelledby="gameOverTitle" hidden>
+          <h2 id="gameOverTitle">Adventure Over</h2>
+          <p>Your final score: <output id="finalScoreValue">0</output></p>
+          <button type="button" id="restartButton">Play Again</button>
+        </section>
+      </section>
+    </main>
+  </body>
+</html>
