@@ -74,12 +74,16 @@ button:focus-visible {
   align-items: center;
   justify-content: center;
   gap: clamp(1rem, 3vh, 2rem);
-  padding: clamp(1rem, 4vw, 3rem);
+  padding: clamp(1rem, 3vh, 2rem);
   overflow: hidden;
 }
 
 .game-header {
   text-align: center;
+}
+
+.game-header-controls {
+  margin-top: 0.7rem;
 }
 
 .game-header h1 {
@@ -105,6 +109,12 @@ button:focus-visible {
     radial-gradient(ellipse at 50% 100%, rgb(126 53 24 / 18%), transparent 48%),
     linear-gradient(145deg, #111a2a, #101117 72%);
   box-shadow: var(--shadow-deep), 0 0 3rem rgb(255 122 50 / 8%);
+}
+
+@media (min-width: 601px) {
+  .game-stage {
+    width: min(100%, var(--stage-width), calc((100vh - 11rem) / 0.75));
+  }
 }
 
 #gameCanvas {
@@ -187,7 +197,10 @@ button:focus-visible {
 #restartButton,
 #continueButton,
 #replayButton,
-#pauseButton {
+#pauseButton,
+#restartLevelButton,
+#returnMenuButton,
+#gameOverMenuButton {
   min-height: 2.75rem;
   padding: 0.65rem 1.4rem;
   border: 1px solid rgb(255 173 82 / 65%);
@@ -206,7 +219,10 @@ button:focus-visible {
 #restartButton:hover,
 #continueButton:hover,
 #replayButton:hover,
-#pauseButton:hover {
+#pauseButton:hover,
+#restartLevelButton:hover,
+#returnMenuButton:hover,
+#gameOverMenuButton:hover {
   filter: brightness(1.12);
   transform: translateY(-2px);
   box-shadow: 0 0.5rem 1.4rem rgb(255 122 50 / 28%);
@@ -216,8 +232,37 @@ button:focus-visible {
 #restartButton:active,
 #continueButton:active,
 #replayButton:active,
-#pauseButton:active {
+#pauseButton:active,
+#restartLevelButton:active,
+#returnMenuButton:active,
+#gameOverMenuButton:active {
   transform: translateY(0);
+}
+
+#muteButton {
+  min-height: 2.25rem;
+  padding: 0.35rem 0.85rem;
+  border: 1px solid rgb(215 183 107 / 46%);
+  border-radius: 999px;
+  color: var(--color-gold);
+  background: rgb(13 18 28 / 72%);
+  cursor: pointer;
+  transition:
+    border-color var(--transition-standard),
+    color var(--transition-standard),
+    background var(--transition-standard),
+    transform var(--transition-standard);
+}
+
+#muteButton:hover {
+  border-color: var(--color-ember-bright);
+  color: #ffe4af;
+  background: rgb(55 36 27 / 88%);
+  transform: translateY(-1px);
+}
+
+#muteButton[aria-pressed="true"] {
+  color: var(--color-muted);
 }
 
 #startButton {
@@ -286,6 +331,21 @@ button:focus-visible {
 .game-hud .level-name {
   color: var(--color-gold);
   font-size: 0.75rem;
+}
+
+.game-hud .timer-status {
+  color: var(--color-muted);
+}
+
+.game-hud .timer-status output {
+  color: var(--color-gold);
+  font-weight: 700;
+}
+
+.game-hud .timer-status.timer-warning output {
+  color: #ff9163;
+  text-shadow: 0 0 0.8rem rgb(255 87 49 / 65%);
+  animation: gravity-warning-pulse 700ms ease-in-out infinite alternate;
 }
 
 .game-hud .gravity-status output {
@@ -365,9 +425,32 @@ button:focus-visible {
   font-size: 0.875rem;
 }
 
+.paused-controls {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.paused-controls button {
+  min-height: 2.25rem;
+  padding: 0.35rem 0.85rem;
+  font-size: 0.82rem;
+}
+
 .game-over {
   z-index: 3;
+  gap: 0.4rem;
   animation: panel-arrive 450ms ease-out both;
+}
+
+.game-over p {
+  margin: 0 0 0.65rem;
+}
+
+.game-over button {
+  width: min(100%, 15rem);
 }
 
 .level-complete {
@@ -465,6 +548,10 @@ button:focus-visible {
     padding: 0.5rem 0;
   }
 
+  .game-header-controls {
+    margin-top: 0.6rem;
+  }
+
   .game-header h1 {
     font-size: clamp(1.35rem, 7vw, 2rem);
     letter-spacing: 0.1em;
@@ -485,6 +572,19 @@ button:focus-visible {
   .game-hud p {
     flex: 1 1 auto;
     text-align: center;
+  }
+
+  .game-hud .timer-status {
+    flex-basis: 100%;
+  }
+
+  .paused-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .paused-controls button {
+    width: 100%;
   }
 }
 

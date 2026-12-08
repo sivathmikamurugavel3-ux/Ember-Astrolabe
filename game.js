@@ -21,6 +21,8 @@ const STARTING_LIVES = 3;
 const HAZARD_PARTICLE_COUNT = 7;
 const HAZARD_FEEDBACK_DURATION = 0.65;
 const LEVEL_COMPLETION_DELAY = 1.2;
+const DAWN_TIME_SECONDS = 180;
+const LEVEL_TRANSITION_DURATION = 0.45;
 const FULL_TURN = Math.PI * 2;
 const LEVELS = [
   { name: "The Awakening", targetSteps: [6, 12, 18] },
@@ -77,7 +79,12 @@ if (!(canvas instanceof HTMLCanvasElement)) {
     const gameOverScreen = document.getElementById("gameOver");
     const startButton = document.getElementById("startButton");
     const pauseButton = document.getElementById("pauseButton");
+    const pauseControls = document.getElementById("pauseControls");
+    const restartLevelButton = document.getElementById("restartLevelButton");
+    const returnMenuButton = document.getElementById("returnMenuButton");
     const restartButton = document.getElementById("restartButton");
+    const gameOverMenuButton = document.getElementById("gameOverMenuButton");
+    const muteButton = document.getElementById("muteButton");
     const continueButton = document.getElementById("continueButton");
     const replayButton = document.getElementById("replayButton");
     const selectedRingValue = document.getElementById("selectedRingValue");
@@ -92,9 +99,14 @@ if (!(canvas instanceof HTMLCanvasElement)) {
     const levelCompleteMessage = document.getElementById("levelCompleteMessage");
     const completionScoreValue = document.getElementById("completionScoreValue");
     const completionLivesValue = document.getElementById("completionLivesValue");
+    const completionScoreLabel = document.getElementById("completionScoreLabel");
     const gravityValue = document.getElementById("gravityValue");
     const gravityWarning = document.getElementById("gravityWarning");
     const hazardWarning = document.getElementById("hazardWarning");
+    const timerValue = document.getElementById("timerValue");
+    const gameOverTitle = document.getElementById("gameOverTitle");
+    const gameOverMessage = document.getElementById("gameOverMessage");
+    const finalLevelValue = document.getElementById("finalLevelValue");
 
     let state = GAME_STATES.MENU;
     let selectedRingIndex = 1;
@@ -103,6 +115,7 @@ if (!(canvas instanceof HTMLCanvasElement)) {
     let lives = STARTING_LIVES;
     let puzzleComplete = false;
     let levelCompletionDelay = 0;
+    let levelTransitionTime = 0;
     let rotationActionsSinceShift = 0;
     let gravityDirectionIndex = 0;
     let gravityAngle = Math.PI / 2;
@@ -123,6 +136,15 @@ if (!(canvas instanceof HTMLCanvasElement)) {
     let penaltyParticles = [];
     let penaltyFeedbackTime = 0;
     let penaltyFeedbackPosition = { x: 0, y: 0 };
+    let timeRemaining = DAWN_TIME_SECONDS;
+    let audioContext = null;
+    let masterGain = null;
+    let musicGain = null;
+    let effectsGain = null;
+    let musicTimerId = null;
+    let musicStep = 0;
+    let muted = false;
+    let lastRotationSoundTime = 0;
     let resizeObserver = null;
 
     function resizeCanvas() {
@@ -190,6 +212,7 @@ if (!(canvas instanceof HTMLCanvasElement)) {
     }
 
     function setGameState(nextState) {
+      const previousState = state;
       state = nextState;
 
       if (mainMenu) {
@@ -201,6 +224,9 @@ if (!(canvas instanceof HTMLCanvasElement)) {
       if (levelCompleteScreen) {
         levelCompleteScreen.hidden = state !== GAME_STATES.LEVEL_COMPLETE;
       }
+      if (pauseControls) {
+        pauseControls.hidden = state !== GAME_STATES.PAUSED;
+      }
       if (gameOverScreen) {
         gameOverScreen.hidden = state !== GAME_STATES.GAME_OVER;
       }
@@ -209,6 +235,172 @@ if (!(canvas instanceof HTMLCanvasElement)) {
         pauseButton.textContent = isPaused ? "Resume" : "Pause";
         pauseButton.setAttribute("aria-label", isPaused ? "Resume game" : "Pause game");
       }
+      updateAudioForState();
+      if (
+        state === GAME_STATES.PLAYING &&
+        previousState !== GAME_STATES.PLAYING &&
+        hazards.some(function (hazard) {
+          return hazard.phase === "warning";
+        })
+      ) {
+        playSound("hazardWarning");
+      }
+    }
+
+    function scheduleTone(frequency, duration, volume, destination, type, delay) {
+      if (!audioContext || !destination || muted) {
+        return;
+      }
+
+      const startTime = audioContext.currentTime + (delay || 0);
+      const oscillator = audioContext.createOscillator();
+      const envelope = audioContext.createGain();
+      oscillator.type = type || "sine";
+      oscillator.frequency.setValueAtTime(frequency, startTime);
+      envelope.gain.setValueAtTime(0.0001, startTime);
+      envelope.gain.exponentialRampToValueAtTime(volume, startTime + 0.035);
+      envelope.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+      oscillator.connect(envelope);
+      envelope.connect(destination);
+      oscillator.start(startTime);
+      oscillator.stop(startTime + duration + 0.025);
+    }
+
+    function playSound(soundName) {
+      if (!audioContext || !effectsGain || muted || state !== GAME_STATES.PLAYING) {
+        return;
+      }
+
+      const sounds = {
+        rotation: [[740, 0.065, 0.16, "sine", 0]],
+        alignment: [
+          [523.25, 0.28, 0.24, "sine", 0],
+          [659.25, 0.32, 0.2, "sine", 0.12],
+          [783.99, 0.42, 0.18, "triangle", 0.24]
+        ],
+        gravity: [
+          [196, 0.2, 0.2, "triangle", 0],
+          [293.66, 0.3, 0.18, "sine", 0.12]
+        ],
+        hazardWarning: [
+          [220, 0.18, 0.18, "triangle", 0],
+          [164.81, 0.24, 0.16, "sine", 0.16]
+        ],
+        levelComplete: [
+          [392, 0.22, 0.2, "sine", 0],
+          [523.25, 0.28, 0.18, "sine", 0.14],
+          [659.25, 0.32, 0.17, "triangle", 0.28],
+          [783.99, 0.48, 0.15, "sine", 0.42]
+        ]
+      };
+      const notes = sounds[soundName];
+      if (!notes) {
+        return;
+      }
+
+      if (soundName === "rotation") {
+        const now = performance.now();
+        if (now - lastRotationSoundTime < 85) {
+          return;
+        }
+        lastRotationSoundTime = now;
+      }
+
+      notes.forEach(function (note) {
+        scheduleTone(note[0], note[1], note[2], effectsGain, note[3], note[4]);
+      });
+    }
+
+    function playMusicStep() {
+      if (!audioContext || !musicGain || muted || state !== GAME_STATES.PLAYING) {
+        return;
+      }
+
+      const melody = [261.63, 329.63, 392, 329.63, 293.66, 349.23, 440, 349.23];
+      const note = melody[musicStep % melody.length];
+      scheduleTone(note, 0.82, 0.3, musicGain, "sine", 0);
+      if (musicStep % 4 === 0) {
+        scheduleTone(note / 2, 1.55, 0.16, musicGain, "triangle", 0);
+      }
+      musicStep += 1;
+    }
+
+    function startMusicLoop() {
+      if (!audioContext || musicTimerId !== null || state !== GAME_STATES.PLAYING || muted) {
+        return;
+      }
+
+      playMusicStep();
+      musicTimerId = window.setInterval(playMusicStep, 850);
+    }
+
+    function stopMusicLoop() {
+      if (musicTimerId !== null) {
+        window.clearInterval(musicTimerId);
+        musicTimerId = null;
+      }
+    }
+
+    function updateAudioForState() {
+      if (!audioContext || !musicGain || !masterGain) {
+        return;
+      }
+
+      const now = audioContext.currentTime;
+      const shouldPlayMusic = state === GAME_STATES.PLAYING && !muted;
+      masterGain.gain.setTargetAtTime(muted ? 0 : 0.72, now, 0.04);
+      musicGain.gain.setTargetAtTime(shouldPlayMusic ? 0.22 : 0, now, 0.12);
+      if (shouldPlayMusic) {
+        startMusicLoop();
+      } else {
+        stopMusicLoop();
+      }
+    }
+
+    function startAudio() {
+      const creatingAudioContext = !audioContext;
+      if (creatingAudioContext) {
+        const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextConstructor) {
+          console.warn("Web Audio is unavailable; Ember Astrolabe will run silently.");
+          return;
+        }
+
+        try {
+          audioContext = new AudioContextConstructor();
+        } catch (error) {
+          console.warn("Ember Astrolabe audio could not be initialized.", error);
+          return;
+        }
+
+        masterGain = audioContext.createGain();
+        musicGain = audioContext.createGain();
+        effectsGain = audioContext.createGain();
+        musicGain.connect(masterGain);
+        effectsGain.connect(masterGain);
+        masterGain.connect(audioContext.destination);
+        masterGain.gain.value = muted ? 0 : 0.72;
+        musicGain.gain.value = 0;
+        effectsGain.gain.value = 0.4;
+        audioContext.resume().catch(function (error) {
+          console.warn("Ember Astrolabe audio could not be resumed.", error);
+        });
+      }
+
+      updateAudioForState();
+      if (creatingAudioContext && state === GAME_STATES.PLAYING) {
+        playSound("hazardWarning");
+      }
+    }
+
+    function updateMuteButton() {
+      if (!muteButton) {
+        return;
+      }
+
+      muteButton.textContent = muted ? "Sound: Off" : "Sound: On";
+      muteButton.setAttribute("aria-label", muted ? "Unmute sounds" : "Mute sounds");
+      muteButton.setAttribute("aria-pressed", String(muted));
     }
 
     function isRingAligned(ring) {
@@ -239,6 +431,53 @@ if (!(canvas instanceof HTMLCanvasElement)) {
       }
     }
 
+    function updateTimerDisplay() {
+      if (!timerValue) {
+        return;
+      }
+
+      const wholeSeconds = Math.ceil(timeRemaining);
+      const minutes = Math.floor(wholeSeconds / 60);
+      const seconds = wholeSeconds % 60;
+      const display =
+        (minutes < 10 ? "0" : "") +
+        minutes +
+        ":" +
+        (seconds < 10 ? "0" : "") +
+        seconds;
+      if (timerValue.textContent !== display) {
+        timerValue.textContent = display;
+      }
+
+      const timerStatus = timerValue.parentElement;
+      if (timerStatus) {
+        timerStatus.classList.toggle("timer-warning", timeRemaining <= 30);
+      }
+    }
+
+    function finishGame(reason) {
+      if (state === GAME_STATES.GAME_OVER) {
+        return;
+      }
+
+      if (gameOverTitle) {
+        gameOverTitle.textContent = reason === "dawn" ? "Dawn Has Come" : "The Embers Fade";
+      }
+      if (gameOverMessage) {
+        gameOverMessage.textContent =
+          reason === "dawn"
+            ? "The stars have vanished beyond the horizon. Your journey ends at dawn."
+            : "The charcoal draft extinguished your last flame.";
+      }
+      if (finalScoreValue) {
+        finalScoreValue.textContent = String(score);
+      }
+      if (finalLevelValue) {
+        finalLevelValue.textContent = LEVELS[level - 1].name;
+      }
+      setGameState(GAME_STATES.GAME_OVER);
+    }
+
     function shiftGravity() {
       rotationActionsSinceShift = 0;
       gravityDirectionIndex = (gravityDirectionIndex + 1) % GRAVITY_DIRECTIONS.length;
@@ -251,6 +490,7 @@ if (!(canvas instanceof HTMLCanvasElement)) {
         gravityWarning.hidden = true;
       }
       updateGravityStatus();
+      playSound("gravity");
     }
 
     function updateGravityTransition(deltaTime) {
@@ -293,9 +533,13 @@ if (!(canvas instanceof HTMLCanvasElement)) {
         : warningActive
           ? "DRAFT WARNING — keep the selected sigil clear"
           : "";
+      const previousMessage = hazardWarning.textContent;
       hazardWarning.hidden = message === "";
       if (message && hazardWarning.textContent !== message) {
         hazardWarning.textContent = message;
+      }
+      if (message.indexOf("DRAFT WARNING") === 0 && previousMessage !== message) {
+        playSound("hazardWarning");
       }
     }
 
@@ -430,10 +674,7 @@ if (!(canvas instanceof HTMLCanvasElement)) {
       createPenaltyBurst(point);
 
       if (lives === 0) {
-        if (finalScoreValue) {
-          finalScoreValue.textContent = String(score);
-        }
-        setGameState(GAME_STATES.GAME_OVER);
+        finishGame("hazard");
       }
     }
 
@@ -444,6 +685,7 @@ if (!(canvas instanceof HTMLCanvasElement)) {
       }
 
       level = nextLevel;
+      levelTransitionTime = nextLevel > 1 ? LEVEL_TRANSITION_DURATION : 0;
       RINGS.forEach(function (ring, index) {
         ring.rotation = 0;
         ring.targetRotation = RING_ROTATION_STEP * definition.targetSteps[index];
@@ -489,6 +731,9 @@ if (!(canvas instanceof HTMLCanvasElement)) {
       if (completionLivesValue) {
         completionLivesValue.textContent = String(lives);
       }
+      if (completionScoreLabel) {
+        completionScoreLabel.textContent = level === LEVELS.length ? "Final score:" : "Score:";
+      }
 
       if (level === LEVELS.length) {
         if (levelCompleteTitle) {
@@ -520,6 +765,7 @@ if (!(canvas instanceof HTMLCanvasElement)) {
         }
       }
 
+      playSound("levelComplete");
       setGameState(GAME_STATES.LEVEL_COMPLETE);
       if (level === LEVELS.length && replayButton) {
         replayButton.focus();
@@ -531,6 +777,7 @@ if (!(canvas instanceof HTMLCanvasElement)) {
     function resetGame() {
       score = 0;
       lives = STARTING_LIVES;
+      timeRemaining = DAWN_TIME_SECONDS;
       loadLevel(1);
       if (scoreValue) {
         scoreValue.textContent = "0";
@@ -541,6 +788,16 @@ if (!(canvas instanceof HTMLCanvasElement)) {
       if (finalScoreValue) {
         finalScoreValue.textContent = "0";
       }
+      if (gameOverTitle) {
+        gameOverTitle.textContent = "Adventure Over";
+      }
+      if (gameOverMessage) {
+        gameOverMessage.textContent = "The embers faded before dawn.";
+      }
+      if (finalLevelValue) {
+        finalLevelValue.textContent = LEVELS[0].name;
+      }
+      updateTimerDisplay();
     }
 
     function createCelebrationBurst() {
@@ -574,6 +831,7 @@ if (!(canvas instanceof HTMLCanvasElement)) {
       if (scoreValue) {
         scoreValue.textContent = String(score);
       }
+      playSound("alignment");
       if (alignmentMessage) {
         alignmentMessage.hidden = false;
       }
@@ -606,6 +864,7 @@ if (!(canvas instanceof HTMLCanvasElement)) {
         const direction = event.key === "ArrowRight" ? 1 : -1;
         const ring = RINGS[selectedRingIndex];
         ring.rotation = (ring.rotation + direction * RING_ROTATION_STEP + FULL_TURN) % FULL_TURN;
+        playSound("rotation");
         rotationActionsSinceShift += 1;
         if (rotationActionsSinceShift >= ROTATIONS_PER_GRAVITY_SHIFT) {
           shiftGravity();
@@ -622,6 +881,8 @@ if (!(canvas instanceof HTMLCanvasElement)) {
 
     function init() {
       resizeCanvas();
+      updateMuteButton();
+      updateTimerDisplay();
       particles = Array.from({ length: PARTICLE_COUNT }, function () {
         return createParticle();
       });
@@ -639,6 +900,7 @@ if (!(canvas instanceof HTMLCanvasElement)) {
         startButton.addEventListener("click", function () {
           resetGame();
           setGameState(GAME_STATES.PLAYING);
+          startAudio();
         });
       }
       if (pauseButton) {
@@ -654,6 +916,50 @@ if (!(canvas instanceof HTMLCanvasElement)) {
         restartButton.addEventListener("click", function () {
           resetGame();
           setGameState(GAME_STATES.PLAYING);
+          startAudio();
+        });
+      }
+      if (restartLevelButton) {
+        restartLevelButton.addEventListener("click", function () {
+          if (state !== GAME_STATES.PAUSED) {
+            return;
+          }
+
+          loadLevel(level);
+          setGameState(GAME_STATES.PLAYING);
+        });
+      }
+      if (returnMenuButton) {
+        returnMenuButton.addEventListener("click", function () {
+          if (state !== GAME_STATES.PAUSED) {
+            return;
+          }
+
+          resetGame();
+          setGameState(GAME_STATES.MENU);
+          if (startButton) {
+            startButton.focus();
+          }
+        });
+      }
+      if (gameOverMenuButton) {
+        gameOverMenuButton.addEventListener("click", function () {
+          if (state !== GAME_STATES.GAME_OVER) {
+            return;
+          }
+
+          resetGame();
+          setGameState(GAME_STATES.MENU);
+          if (startButton) {
+            startButton.focus();
+          }
+        });
+      }
+      if (muteButton) {
+        muteButton.addEventListener("click", function () {
+          muted = !muted;
+          updateMuteButton();
+          updateAudioForState();
         });
       }
       if (continueButton) {
@@ -674,6 +980,7 @@ if (!(canvas instanceof HTMLCanvasElement)) {
 
           resetGame();
           setGameState(GAME_STATES.PLAYING);
+          startAudio();
         });
       }
 
@@ -688,6 +995,15 @@ if (!(canvas instanceof HTMLCanvasElement)) {
       }
 
       elapsedTime += deltaTime;
+      if (state === GAME_STATES.PLAYING) {
+        timeRemaining = Math.max(0, timeRemaining - deltaTime);
+        updateTimerDisplay();
+        if (timeRemaining === 0) {
+          finishGame("dawn");
+          return;
+        }
+        levelTransitionTime = Math.max(0, levelTransitionTime - deltaTime);
+      }
       updateGravityTransition(deltaTime);
       if (state === GAME_STATES.PLAYING && levelCompletionDelay > 0) {
         levelCompletionDelay = Math.max(0, levelCompletionDelay - deltaTime);
@@ -1209,6 +1525,31 @@ if (!(canvas instanceof HTMLCanvasElement)) {
       context.shadowBlur = 0;
     }
 
+    function drawLevelTransition() {
+      if (levelTransitionTime <= 0) {
+        return;
+      }
+
+      const progress = levelTransitionTime / LEVEL_TRANSITION_DURATION;
+      const glowStrength = Math.sin(progress * Math.PI) * 0.18;
+      const radius = Math.max(width, height) * 0.72;
+      const transitionGlow = context.createRadialGradient(
+        width * 0.5,
+        height * 0.56,
+        0,
+        width * 0.5,
+        height * 0.56,
+        radius
+      );
+      transitionGlow.addColorStop(0, "rgba(255, 195, 120, " + glowStrength + ")");
+      transitionGlow.addColorStop(1, "rgba(255, 139, 54, 0)");
+      context.save();
+      context.globalCompositeOperation = "screen";
+      context.fillStyle = transitionGlow;
+      context.fillRect(0, 0, width, height);
+      context.restore();
+    }
+
     function render() {
       if (width === 0 || height === 0) {
         return;
@@ -1234,6 +1575,7 @@ if (!(canvas instanceof HTMLCanvasElement)) {
       context.fillStyle = forgeGlow;
       context.fillRect(0, 0, width, height);
 
+      drawLevelTransition();
       particles.forEach(function (particle) {
         const flicker = 0.55 + Math.sin(particle.phase + elapsedTime) * 0.25;
         context.beginPath();
