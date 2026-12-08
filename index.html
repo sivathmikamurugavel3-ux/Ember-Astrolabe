@@ -36,7 +36,10 @@
 
         <section class="game-hud" id="gameHud" aria-label="Game status" hidden>
           <p>Score: <output id="scoreValue" aria-live="polite">0</output></p>
-          <p>Level: <output id="levelValue">1</output></p>
+          <p class="level-status">
+            <span>Level <output id="levelValue">1</output></span>
+            <output class="level-name" id="levelNameValue" aria-live="polite">The Awakening</output>
+          </p>
           <p>Lives: <output id="livesValue">3</output></p>
           <p class="gravity-status">Gravity: <output id="gravityValue" aria-live="polite">Down</output></p>
           <p class="selected-ring">Selected: <output id="selectedRingValue" aria-live="polite">Middle</output></p>
@@ -60,6 +63,25 @@
           hidden
         >
           <h2>CELESTIAL ALIGNMENT COMPLETE!</h2>
+        </section>
+
+        <section
+          class="level-complete"
+          id="levelComplete"
+          aria-labelledby="levelCompleteTitle"
+          aria-describedby="levelCompleteMessage"
+          hidden
+        >
+          <h2 id="levelCompleteTitle">LEVEL 1 COMPLETE</h2>
+          <p id="levelCompleteMessage">The Awakening is aligned.</p>
+          <p class="level-complete-stats">
+            Score: <output id="completionScoreValue">0</output>
+            <span>Lives: <output id="completionLivesValue">3</output></span>
+          </p>
+          <div class="completion-actions">
+            <button type="button" id="continueButton">Continue</button>
+            <button type="button" id="replayButton" hidden>Replay</button>
+          </div>
         </section>
 
         <section class="game-over" id="gameOver" aria-labelledby="gameOverTitle" hidden>

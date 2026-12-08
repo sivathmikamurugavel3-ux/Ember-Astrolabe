@@ -4,6 +4,7 @@ const GAME_STATES = Object.freeze({
   MENU: "menu",
   PLAYING: "playing",
   PAUSED: "paused",
+  LEVEL_COMPLETE: "levelComplete",
   GAME_OVER: "gameOver"
 });
 
@@ -16,11 +17,18 @@ const GRAVITY_TRANSITION_DURATION = 0.65;
 const ALIGNMENT_TOLERANCE = RING_ROTATION_STEP * 0.48;
 const ALIGNMENT_REWARD = 500;
 const CELEBRATION_PARTICLE_COUNT = 48;
-const ROTATIONS_PER_LEVEL = 12;
 const STARTING_LIVES = 3;
 const HAZARD_PARTICLE_COUNT = 7;
 const HAZARD_FEEDBACK_DURATION = 0.65;
+const LEVEL_COMPLETION_DELAY = 1.2;
 const FULL_TURN = Math.PI * 2;
+const LEVELS = [
+  { name: "The Awakening", targetSteps: [6, 12, 18] },
+  { name: "Cinder Workshop", targetSteps: [9, 15, 9] },
+  { name: "Shifting Gravity", targetSteps: [13, 17, 11] },
+  { name: "Celestial Trial", targetSteps: [18, 16, 12] },
+  { name: "Before Dawn", targetSteps: [23, 17, 11] }
+];
 const GRAVITY_DIRECTIONS = [
   { label: "Down", x: 0, y: 1 },
   { label: "Left", x: -1, y: 0 },
@@ -70,12 +78,20 @@ if (!(canvas instanceof HTMLCanvasElement)) {
     const startButton = document.getElementById("startButton");
     const pauseButton = document.getElementById("pauseButton");
     const restartButton = document.getElementById("restartButton");
+    const continueButton = document.getElementById("continueButton");
+    const replayButton = document.getElementById("replayButton");
     const selectedRingValue = document.getElementById("selectedRingValue");
     const scoreValue = document.getElementById("scoreValue");
     const levelValue = document.getElementById("levelValue");
+    const levelNameValue = document.getElementById("levelNameValue");
     const livesValue = document.getElementById("livesValue");
     const finalScoreValue = document.getElementById("finalScoreValue");
     const alignmentMessage = document.getElementById("alignmentMessage");
+    const levelCompleteScreen = document.getElementById("levelComplete");
+    const levelCompleteTitle = document.getElementById("levelCompleteTitle");
+    const levelCompleteMessage = document.getElementById("levelCompleteMessage");
+    const completionScoreValue = document.getElementById("completionScoreValue");
+    const completionLivesValue = document.getElementById("completionLivesValue");
     const gravityValue = document.getElementById("gravityValue");
     const gravityWarning = document.getElementById("gravityWarning");
     const hazardWarning = document.getElementById("hazardWarning");
@@ -86,8 +102,8 @@ if (!(canvas instanceof HTMLCanvasElement)) {
     let level = 1;
     let lives = STARTING_LIVES;
     let puzzleComplete = false;
+    let levelCompletionDelay = 0;
     let rotationActionsSinceShift = 0;
-    let totalRotationActions = 0;
     let gravityDirectionIndex = 0;
     let gravityAngle = Math.PI / 2;
     let gravityTargetAngle = Math.PI / 2;
@@ -181,6 +197,9 @@ if (!(canvas instanceof HTMLCanvasElement)) {
       }
       if (gameHud) {
         gameHud.hidden = state !== GAME_STATES.PLAYING && state !== GAME_STATES.PAUSED;
+      }
+      if (levelCompleteScreen) {
+        levelCompleteScreen.hidden = state !== GAME_STATES.LEVEL_COMPLETE;
       }
       if (gameOverScreen) {
         gameOverScreen.hidden = state !== GAME_STATES.GAME_OVER;
@@ -376,21 +395,12 @@ if (!(canvas instanceof HTMLCanvasElement)) {
       updateHazardStatus();
     }
 
-    function updateHazardLevel() {
-      const nextLevel = Math.floor(totalRotationActions / ROTATIONS_PER_LEVEL) + 1;
-      if (nextLevel === level) {
-        return;
-      }
-
-      level = nextLevel;
-      if (levelValue) {
-        levelValue.textContent = String(level);
-      }
-
+    function configureHazardsForLevel() {
       const desiredHazardCount = Math.min(1 + Math.floor((level - 1) / 2), RINGS.length);
-      while (hazards.length < desiredHazardCount) {
-        hazards.push(createHazard(hazards.length));
-      }
+      hazards = Array.from({ length: desiredHazardCount }, function (_, index) {
+        return createHazard(index);
+      });
+      hazardContacts.clear();
       updateHazardStatus();
     }
 
@@ -427,17 +437,21 @@ if (!(canvas instanceof HTMLCanvasElement)) {
       }
     }
 
-    function resetGame() {
-      RINGS.forEach(function (ring) {
+    function loadLevel(nextLevel) {
+      const definition = LEVELS[nextLevel - 1];
+      if (!definition) {
+        throw new RangeError("Cannot load an unknown Ember Astrolabe level.");
+      }
+
+      level = nextLevel;
+      RINGS.forEach(function (ring, index) {
         ring.rotation = 0;
+        ring.targetRotation = RING_ROTATION_STEP * definition.targetSteps[index];
       });
       selectedRingIndex = 1;
-      score = 0;
-      level = 1;
-      lives = STARTING_LIVES;
       puzzleComplete = false;
+      levelCompletionDelay = 0;
       rotationActionsSinceShift = 0;
-      totalRotationActions = 0;
       gravityDirectionIndex = 0;
       gravityAngle = Math.PI / 2;
       gravityTargetAngle = Math.PI / 2;
@@ -445,18 +459,81 @@ if (!(canvas instanceof HTMLCanvasElement)) {
       gravityTransitionElapsed = GRAVITY_TRANSITION_DURATION;
       gravityTransitionActive = false;
       gravityVector = GRAVITY_DIRECTIONS[0];
-      hazards = [createHazard(0)];
-      hazardContacts.clear();
+      configureHazardsForLevel();
       celebrationParticles = [];
       penaltyParticles = [];
       penaltyFeedbackTime = 0;
       penaltyFeedbackPosition = { x: 0, y: 0 };
 
+      if (levelValue) {
+        levelValue.textContent = String(level);
+      }
+      if (levelNameValue) {
+        levelNameValue.textContent = definition.name;
+      }
+      if (alignmentMessage) {
+        alignmentMessage.hidden = true;
+      }
+      updateSelectedRingLabel();
+      updateGravityStatus();
+    }
+
+    function showLevelCompleteScreen() {
+      const completedLevel = LEVELS[level - 1];
+      if (alignmentMessage) {
+        alignmentMessage.hidden = true;
+      }
+      if (completionScoreValue) {
+        completionScoreValue.textContent = String(score);
+      }
+      if (completionLivesValue) {
+        completionLivesValue.textContent = String(lives);
+      }
+
+      if (level === LEVELS.length) {
+        if (levelCompleteTitle) {
+          levelCompleteTitle.textContent = "ALL FIVE TRIALS COMPLETE";
+        }
+        if (levelCompleteMessage) {
+          levelCompleteMessage.textContent =
+            "You have guided the astrolabe through every celestial alignment. The stars shine before dawn.";
+        }
+        if (continueButton) {
+          continueButton.hidden = true;
+        }
+        if (replayButton) {
+          replayButton.hidden = false;
+        }
+      } else {
+        if (levelCompleteTitle) {
+          levelCompleteTitle.textContent = "LEVEL " + level + " COMPLETE";
+        }
+        if (levelCompleteMessage) {
+          levelCompleteMessage.textContent =
+            completedLevel.name + " is aligned. Continue to " + LEVELS[level].name + ".";
+        }
+        if (continueButton) {
+          continueButton.hidden = false;
+        }
+        if (replayButton) {
+          replayButton.hidden = true;
+        }
+      }
+
+      setGameState(GAME_STATES.LEVEL_COMPLETE);
+      if (level === LEVELS.length && replayButton) {
+        replayButton.focus();
+      } else if (continueButton) {
+        continueButton.focus();
+      }
+    }
+
+    function resetGame() {
+      score = 0;
+      lives = STARTING_LIVES;
+      loadLevel(1);
       if (scoreValue) {
         scoreValue.textContent = "0";
-      }
-      if (levelValue) {
-        levelValue.textContent = "1";
       }
       if (livesValue) {
         livesValue.textContent = String(STARTING_LIVES);
@@ -464,12 +541,6 @@ if (!(canvas instanceof HTMLCanvasElement)) {
       if (finalScoreValue) {
         finalScoreValue.textContent = "0";
       }
-      if (alignmentMessage) {
-        alignmentMessage.hidden = true;
-      }
-      updateSelectedRingLabel();
-      updateGravityStatus();
-      updateHazardStatus();
     }
 
     function createCelebrationBurst() {
@@ -498,6 +569,7 @@ if (!(canvas instanceof HTMLCanvasElement)) {
       }
 
       puzzleComplete = true;
+      levelCompletionDelay = LEVEL_COMPLETION_DELAY;
       score += ALIGNMENT_REWARD;
       if (scoreValue) {
         scoreValue.textContent = String(score);
@@ -535,8 +607,6 @@ if (!(canvas instanceof HTMLCanvasElement)) {
         const ring = RINGS[selectedRingIndex];
         ring.rotation = (ring.rotation + direction * RING_ROTATION_STEP + FULL_TURN) % FULL_TURN;
         rotationActionsSinceShift += 1;
-        totalRotationActions += 1;
-        updateHazardLevel();
         if (rotationActionsSinceShift >= ROTATIONS_PER_GRAVITY_SHIFT) {
           shiftGravity();
         } else {
@@ -586,6 +656,26 @@ if (!(canvas instanceof HTMLCanvasElement)) {
           setGameState(GAME_STATES.PLAYING);
         });
       }
+      if (continueButton) {
+        continueButton.addEventListener("click", function () {
+          if (state !== GAME_STATES.LEVEL_COMPLETE || level >= LEVELS.length) {
+            return;
+          }
+
+          loadLevel(level + 1);
+          setGameState(GAME_STATES.PLAYING);
+        });
+      }
+      if (replayButton) {
+        replayButton.addEventListener("click", function () {
+          if (state !== GAME_STATES.LEVEL_COMPLETE || level !== LEVELS.length) {
+            return;
+          }
+
+          resetGame();
+          setGameState(GAME_STATES.PLAYING);
+        });
+      }
 
       resetGame();
       setGameState(GAME_STATES.MENU);
@@ -599,6 +689,12 @@ if (!(canvas instanceof HTMLCanvasElement)) {
 
       elapsedTime += deltaTime;
       updateGravityTransition(deltaTime);
+      if (state === GAME_STATES.PLAYING && levelCompletionDelay > 0) {
+        levelCompletionDelay = Math.max(0, levelCompletionDelay - deltaTime);
+        if (levelCompletionDelay === 0) {
+          showLevelCompleteScreen();
+        }
+      }
       if (state === GAME_STATES.PLAYING && !puzzleComplete) {
         updateHazards(deltaTime);
       }

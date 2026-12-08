@@ -122,7 +122,8 @@ button:focus-visible {
 }
 
 .main-menu,
-.game-over {
+.game-over,
+.level-complete {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -158,7 +159,8 @@ button:focus-visible {
   line-height: 1.7;
 }
 
-.game-over h2 {
+.game-over h2,
+.level-complete h2 {
   margin: 0 0 0.75rem;
   color: var(--color-ember-bright);
   font-size: clamp(1.5rem, 4vw, 2.25rem);
@@ -166,12 +168,14 @@ button:focus-visible {
 }
 
 .main-menu p,
-.game-over p {
+.game-over p,
+.level-complete p {
   max-width: 34ch;
   color: var(--color-muted);
 }
 
-.game-over p {
+.game-over p,
+.level-complete p {
   margin: 0 0 1.5rem;
 }
 
@@ -181,6 +185,8 @@ button:focus-visible {
 
 #startButton,
 #restartButton,
+#continueButton,
+#replayButton,
 #pauseButton {
   min-height: 2.75rem;
   padding: 0.65rem 1.4rem;
@@ -198,6 +204,8 @@ button:focus-visible {
 
 #startButton:hover,
 #restartButton:hover,
+#continueButton:hover,
+#replayButton:hover,
 #pauseButton:hover {
   filter: brightness(1.12);
   transform: translateY(-2px);
@@ -206,6 +214,8 @@ button:focus-visible {
 
 #startButton:active,
 #restartButton:active,
+#continueButton:active,
+#replayButton:active,
 #pauseButton:active {
   transform: translateY(0);
 }
@@ -263,6 +273,19 @@ button:focus-visible {
 .game-hud .selected-ring output {
   color: var(--color-gold);
   font-weight: 700;
+}
+
+.game-hud .level-status {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  text-align: center;
+  white-space: normal;
+}
+
+.game-hud .level-name {
+  color: var(--color-gold);
+  font-size: 0.75rem;
 }
 
 .game-hud .gravity-status output {
@@ -345,6 +368,42 @@ button:focus-visible {
 .game-over {
   z-index: 3;
   animation: panel-arrive 450ms ease-out both;
+}
+
+.level-complete {
+  z-index: 5;
+  animation: panel-arrive 450ms ease-out both;
+}
+
+.level-complete h2 {
+  color: var(--color-gold);
+  text-align: center;
+  text-shadow: 0 0 1rem rgb(255 191 103 / 55%);
+}
+
+.level-complete p {
+  text-align: center;
+}
+
+.level-complete .level-complete-stats {
+  display: flex;
+  justify-content: center;
+  gap: 1.5rem;
+  color: var(--color-text);
+  font-family: system-ui, sans-serif;
+  font-size: 0.9rem;
+}
+
+.level-complete-stats output {
+  color: var(--color-ember-bright);
+  font-weight: 700;
+}
+
+.completion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
 }
 
 [hidden] {
