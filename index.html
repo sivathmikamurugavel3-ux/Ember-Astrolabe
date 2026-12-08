@@ -37,6 +37,49 @@
             Align the celestial rings to bring the constellations into harmony.
           </p>
           <button type="button" id="startButton">START GAME</button>
+          <button type="button" id="howToPlayButton">How to Play</button>
+        </section>
+
+        <section
+          class="how-to-play"
+          id="howToPlay"
+          role="dialog"
+          aria-labelledby="howToPlayTitle"
+          hidden
+        >
+          <h2 id="howToPlayTitle" tabindex="-1">How to Play</h2>
+          <ul class="instruction-list">
+            <li>
+              <strong>Choose and rotate:</strong>
+              <kbd>&uarr;</kbd> / <kbd>&darr;</kbd> select a ring;
+              <kbd>&larr;</kbd> / <kbd>&rarr;</kbd> turn it one mark.
+            </li>
+            <li>
+              <strong>Align the stars:</strong>
+              Match all three glowing target markers to complete the level and
+              earn 500 points.
+            </li>
+            <li>
+              <strong>Watch gravity:</strong>
+              Every five rotations, gravity shifts clockwise: Down, Left, Up,
+              Right, then Down. Ring angles stay unchanged.
+            </li>
+            <li>
+              <strong>Avoid charcoal drafts:</strong>
+              An ember warning comes first. When a sector glows, keep the selected
+              ring's sigil clear or lose one life; drafts drift with gravity.
+            </li>
+            <li>
+              <strong>Score and survive:</strong>
+              Start with three lives. Lose them all or run out of time and the
+              journey ends.
+            </li>
+          </ul>
+          <p class="mobile-instructions">
+            <strong>Mobile:</strong> Tap the on-screen arrows to select or rotate.
+            <strong>Keyboard:</strong> Use the arrow keys above.
+          </p>
+          <button type="button" id="backToMenuButton">Back to Menu</button>
         </section>
 
         <section class="game-hud" id="gameHud" aria-label="Game status" hidden>
@@ -64,6 +107,13 @@
           </div>
           <button type="button" id="pauseButton" aria-label="Pause game">Pause</button>
         </section>
+
+        <div class="touch-controls" id="touchControls" aria-label="Touch controls" hidden>
+          <button type="button" data-key="ArrowUp" aria-label="Select previous ring">&uarr;</button>
+          <button type="button" data-key="ArrowLeft" aria-label="Rotate ring left">&larr;</button>
+          <button type="button" data-key="ArrowDown" aria-label="Select next ring">&darr;</button>
+          <button type="button" data-key="ArrowRight" aria-label="Rotate ring right">&rarr;</button>
+        </div>
 
         <section
           class="alignment-message"

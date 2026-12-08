@@ -2,6 +2,7 @@
 
 const GAME_STATES = Object.freeze({
   MENU: "menu",
+  INSTRUCTIONS: "instructions",
   PLAYING: "playing",
   PAUSED: "paused",
   LEVEL_COMPLETE: "levelComplete",
@@ -75,9 +76,13 @@ if (!(canvas instanceof HTMLCanvasElement)) {
     console.error("Ember Astrolabe could not start: a 2D canvas context is unavailable.");
   } else {
     const mainMenu = document.getElementById("mainMenu");
+    const howToPlayScreen = document.getElementById("howToPlay");
     const gameHud = document.getElementById("gameHud");
     const gameOverScreen = document.getElementById("gameOver");
     const startButton = document.getElementById("startButton");
+    const howToPlayButton = document.getElementById("howToPlayButton");
+    const backToMenuButton = document.getElementById("backToMenuButton");
+    const touchControls = document.getElementById("touchControls");
     const pauseButton = document.getElementById("pauseButton");
     const pauseControls = document.getElementById("pauseControls");
     const restartLevelButton = document.getElementById("restartLevelButton");
@@ -218,8 +223,14 @@ if (!(canvas instanceof HTMLCanvasElement)) {
       if (mainMenu) {
         mainMenu.hidden = state !== GAME_STATES.MENU;
       }
+      if (howToPlayScreen) {
+        howToPlayScreen.hidden = state !== GAME_STATES.INSTRUCTIONS;
+      }
       if (gameHud) {
         gameHud.hidden = state !== GAME_STATES.PLAYING && state !== GAME_STATES.PAUSED;
+      }
+      if (touchControls) {
+        touchControls.hidden = state !== GAME_STATES.PLAYING;
       }
       if (levelCompleteScreen) {
         levelCompleteScreen.hidden = state !== GAME_STATES.LEVEL_COMPLETE;
@@ -736,8 +747,11 @@ if (!(canvas instanceof HTMLCanvasElement)) {
       }
 
       if (level === LEVELS.length) {
+        if (levelCompleteScreen) {
+          levelCompleteScreen.classList.add("is-final-victory");
+        }
         if (levelCompleteTitle) {
-          levelCompleteTitle.textContent = "ALL FIVE TRIALS COMPLETE";
+          levelCompleteTitle.textContent = "CONGRATULATIONS! YOU'VE COMPLETED EMBER ASTROLABE!";
         }
         if (levelCompleteMessage) {
           levelCompleteMessage.textContent =
@@ -750,6 +764,9 @@ if (!(canvas instanceof HTMLCanvasElement)) {
           replayButton.hidden = false;
         }
       } else {
+        if (levelCompleteScreen) {
+          levelCompleteScreen.classList.remove("is-final-victory");
+        }
         if (levelCompleteTitle) {
           levelCompleteTitle.textContent = "LEVEL " + level + " COMPLETE";
         }
@@ -839,9 +856,9 @@ if (!(canvas instanceof HTMLCanvasElement)) {
       updateSelectedRingLabel();
     }
 
-    function handleKeyDown(event) {
+    function handleDirectionInput(key) {
       const arrowKeys = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
-      if (!arrowKeys.includes(event.key)) {
+      if (!arrowKeys.includes(key)) {
         return;
       }
 
@@ -849,19 +866,18 @@ if (!(canvas instanceof HTMLCanvasElement)) {
         return;
       }
 
-      event.preventDefault();
       if (state !== GAME_STATES.PLAYING || puzzleComplete) {
         return;
       }
 
-      if (event.key === "ArrowUp") {
+      if (key === "ArrowUp") {
         selectedRingIndex = (selectedRingIndex - 1 + RINGS.length) % RINGS.length;
         updateSelectedRingLabel();
-      } else if (event.key === "ArrowDown") {
+      } else if (key === "ArrowDown") {
         selectedRingIndex = (selectedRingIndex + 1) % RINGS.length;
         updateSelectedRingLabel();
       } else {
-        const direction = event.key === "ArrowRight" ? 1 : -1;
+        const direction = key === "ArrowRight" ? 1 : -1;
         const ring = RINGS[selectedRingIndex];
         ring.rotation = (ring.rotation + direction * RING_ROTATION_STEP + FULL_TURN) % FULL_TURN;
         playSound("rotation");
@@ -877,6 +893,20 @@ if (!(canvas instanceof HTMLCanvasElement)) {
           checkPuzzleCompletion();
         }
       }
+    }
+
+    function handleKeyDown(event) {
+      const arrowKeys = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
+      if (!arrowKeys.includes(event.key)) {
+        return;
+      }
+
+      if (state !== GAME_STATES.PLAYING && state !== GAME_STATES.PAUSED) {
+        return;
+      }
+
+      event.preventDefault();
+      handleDirectionInput(event.key);
     }
 
     function init() {
@@ -895,6 +925,39 @@ if (!(canvas instanceof HTMLCanvasElement)) {
       }
 
       document.addEventListener("keydown", handleKeyDown);
+
+      if (howToPlayButton) {
+        howToPlayButton.addEventListener("click", function () {
+          if (state !== GAME_STATES.MENU) {
+            return;
+          }
+
+          setGameState(GAME_STATES.INSTRUCTIONS);
+          const title = document.getElementById("howToPlayTitle");
+          if (title) {
+            title.focus();
+          }
+        });
+      }
+      if (backToMenuButton) {
+        backToMenuButton.addEventListener("click", function () {
+          if (state !== GAME_STATES.INSTRUCTIONS) {
+            return;
+          }
+
+          setGameState(GAME_STATES.MENU);
+          if (howToPlayButton) {
+            howToPlayButton.focus();
+          }
+        });
+      }
+      if (touchControls) {
+        touchControls.querySelectorAll("button[data-key]").forEach(function (button) {
+          button.addEventListener("click", function () {
+            handleDirectionInput(button.dataset.key);
+          });
+        });
+      }
 
       if (startButton) {
         startButton.addEventListener("click", function () {
