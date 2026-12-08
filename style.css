@@ -271,20 +271,31 @@ button:focus-visible {
   transition: color 250ms ease;
 }
 
-.game-hud .gravity-warning {
+.game-hud .gravity-warning,
+.game-hud .hazard-warning {
   flex: 1 0 100%;
   margin-top: -0.5rem;
   padding: 0.25rem 0.5rem;
-  border: 1px solid rgb(255 173 82 / 42%);
   border-radius: 0.35rem;
-  color: #ffd08b;
-  background: rgb(104 50 24 / 42%);
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.1em;
   text-align: center;
   white-space: normal;
+}
+
+.game-hud .gravity-warning {
+  border: 1px solid rgb(255 173 82 / 42%);
+  color: #ffd08b;
+  background: rgb(104 50 24 / 42%);
   animation: gravity-warning-pulse 650ms ease-in-out infinite alternate;
+}
+
+.game-hud .hazard-warning {
+  border: 1px solid rgb(255 124 72 / 46%);
+  color: #ffbf9b;
+  background: rgb(86 34 29 / 54%);
+  animation: gravity-warning-pulse 800ms ease-in-out infinite alternate;
 }
 
 .game-hud .controls-hint {

@@ -16,6 +16,10 @@ const GRAVITY_TRANSITION_DURATION = 0.65;
 const ALIGNMENT_TOLERANCE = RING_ROTATION_STEP * 0.48;
 const ALIGNMENT_REWARD = 500;
 const CELEBRATION_PARTICLE_COUNT = 48;
+const ROTATIONS_PER_LEVEL = 12;
+const STARTING_LIVES = 3;
+const HAZARD_PARTICLE_COUNT = 7;
+const HAZARD_FEEDBACK_DURATION = 0.65;
 const FULL_TURN = Math.PI * 2;
 const GRAVITY_DIRECTIONS = [
   { label: "Down", x: 0, y: 1 },
@@ -68,15 +72,22 @@ if (!(canvas instanceof HTMLCanvasElement)) {
     const restartButton = document.getElementById("restartButton");
     const selectedRingValue = document.getElementById("selectedRingValue");
     const scoreValue = document.getElementById("scoreValue");
+    const levelValue = document.getElementById("levelValue");
+    const livesValue = document.getElementById("livesValue");
+    const finalScoreValue = document.getElementById("finalScoreValue");
     const alignmentMessage = document.getElementById("alignmentMessage");
     const gravityValue = document.getElementById("gravityValue");
     const gravityWarning = document.getElementById("gravityWarning");
+    const hazardWarning = document.getElementById("hazardWarning");
 
     let state = GAME_STATES.MENU;
     let selectedRingIndex = 1;
     let score = 0;
+    let level = 1;
+    let lives = STARTING_LIVES;
     let puzzleComplete = false;
     let rotationActionsSinceShift = 0;
+    let totalRotationActions = 0;
     let gravityDirectionIndex = 0;
     let gravityAngle = Math.PI / 2;
     let gravityTargetAngle = Math.PI / 2;
@@ -91,6 +102,11 @@ if (!(canvas instanceof HTMLCanvasElement)) {
     let lastFrameTime = 0;
     let particles = [];
     let celebrationParticles = [];
+    let hazards = [];
+    let hazardContacts = new Set();
+    let penaltyParticles = [];
+    let penaltyFeedbackTime = 0;
+    let penaltyFeedbackPosition = { x: 0, y: 0 };
     let resizeObserver = null;
 
     function resizeCanvas() {
@@ -123,6 +139,37 @@ if (!(canvas instanceof HTMLCanvasElement)) {
         drift: (Math.random() - 0.5) * 9,
         phase: Math.random() * Math.PI * 2,
         glow: 0.25 + Math.random() * 0.55
+      };
+    }
+
+    function createHazard(id) {
+      return {
+        id: id,
+        ringIndex: id % RINGS.length,
+        angle: -Math.PI / 3 + id * 2.15,
+        phase: "warning",
+        phaseTime: 0,
+        hitThisDangerPhase: false,
+        halfWidth: 0.22,
+        embers: Array.from({ length: HAZARD_PARTICLE_COUNT }, function () {
+          return {
+            offset: Math.random() * 2 - 1,
+            radialOffset: (Math.random() - 0.5) * 8,
+            radius: 1.2 + Math.random() * 1.8,
+            phase: Math.random() * FULL_TURN
+          };
+        })
+      };
+    }
+
+    function getControlPoint(ringIndex) {
+      const ring = RINGS[ringIndex];
+      const radius = Math.min(width, height) * 0.37 * ring.radiusScale;
+      const angle = ring.rotation - Math.PI / 2;
+      return {
+        x: width * 0.5 + Math.cos(angle) * radius,
+        y: height * 0.56 + Math.sin(angle) * radius,
+        angle: angle
       };
     }
 
@@ -210,6 +257,221 @@ if (!(canvas instanceof HTMLCanvasElement)) {
       }
     }
 
+    function updateHazardStatus() {
+      if (!hazardWarning) {
+        return;
+      }
+
+      const dangerActive = hazards.some(function (hazard) {
+        return hazard.phase === "danger";
+      });
+      const warningActive = hazards.some(function (hazard) {
+        return hazard.phase === "warning";
+      });
+
+      const message = dangerActive
+        ? "CHARCOAL DRAFT ACTIVE — avoid glowing sectors"
+        : warningActive
+          ? "DRAFT WARNING — keep the selected sigil clear"
+          : "";
+      hazardWarning.hidden = message === "";
+      if (message && hazardWarning.textContent !== message) {
+        hazardWarning.textContent = message;
+      }
+    }
+
+    function getHazardPhaseDuration(phase) {
+      const difficulty = level - 1;
+      if (phase === "warning") {
+        return Math.max(1.05, 1.8 - difficulty * 0.12);
+      }
+      if (phase === "danger") {
+        return Math.min(3.2, 1.65 + difficulty * 0.2);
+      }
+      return Math.max(1, 2.2 - difficulty * 0.15);
+    }
+
+    function getHazardContacts() {
+      const controlPoint = getControlPoint(selectedRingIndex);
+      return hazards.filter(function (hazard) {
+        if (hazard.phase !== "danger" || hazard.ringIndex !== selectedRingIndex) {
+          return false;
+        }
+
+        const difference = Math.atan2(
+          Math.sin(controlPoint.angle - hazard.angle),
+          Math.cos(controlPoint.angle - hazard.angle)
+        );
+        return Math.abs(difference) <= hazard.halfWidth;
+      });
+    }
+
+    function syncHazardContacts(contacts) {
+      const currentIds = new Set(contacts.map(function (hazard) {
+        return hazard.id;
+      }));
+      hazardContacts.forEach(function (id) {
+        if (!currentIds.has(id)) {
+          hazardContacts.delete(id);
+        }
+      });
+    }
+
+    function checkHazardInteraction() {
+      const contacts = getHazardContacts();
+      syncHazardContacts(contacts);
+
+      let enteredHazard = false;
+      contacts.forEach(function (hazard) {
+        if (!hazardContacts.has(hazard.id)) {
+          hazardContacts.add(hazard.id);
+          if (!hazard.hitThisDangerPhase) {
+            enteredHazard = true;
+            hazard.hitThisDangerPhase = true;
+          }
+        }
+      });
+
+      if (enteredHazard) {
+        applyHazardPenalty(getControlPoint(selectedRingIndex));
+      }
+    }
+
+    function updateHazards(deltaTime) {
+      hazards.forEach(function (hazard) {
+        const radialX = Math.cos(hazard.angle);
+        const radialY = Math.sin(hazard.angle);
+        const tangentialGravity = -radialY * gravityVector.x + radialX * gravityVector.y;
+        const radialGravity = radialX * gravityVector.x + radialY * gravityVector.y;
+        const angularSpeed = 0.22 + level * 0.055;
+        hazard.angle +=
+          (tangentialGravity + radialGravity * 0.2) * angularSpeed * deltaTime;
+        if (hazard.angle < 0) {
+          hazard.angle += FULL_TURN;
+        } else if (hazard.angle >= FULL_TURN) {
+          hazard.angle -= FULL_TURN;
+        }
+
+        hazard.halfWidth = 0.22 + Math.min(level - 1, 4) * 0.025;
+        hazard.phaseTime += deltaTime;
+        if (hazard.phaseTime >= getHazardPhaseDuration(hazard.phase)) {
+          hazard.phaseTime = 0;
+          hazard.phase =
+            hazard.phase === "warning"
+              ? "danger"
+              : hazard.phase === "danger"
+                ? "rest"
+                : "warning";
+          if (hazard.phase === "danger") {
+            hazard.hitThisDangerPhase = false;
+          }
+        }
+
+        hazard.embers.forEach(function (ember) {
+          ember.phase += deltaTime * (2.5 + level * 0.12);
+        });
+      });
+
+      syncHazardContacts(getHazardContacts());
+      updateHazardStatus();
+    }
+
+    function updateHazardLevel() {
+      const nextLevel = Math.floor(totalRotationActions / ROTATIONS_PER_LEVEL) + 1;
+      if (nextLevel === level) {
+        return;
+      }
+
+      level = nextLevel;
+      if (levelValue) {
+        levelValue.textContent = String(level);
+      }
+
+      const desiredHazardCount = Math.min(1 + Math.floor((level - 1) / 2), RINGS.length);
+      while (hazards.length < desiredHazardCount) {
+        hazards.push(createHazard(hazards.length));
+      }
+      updateHazardStatus();
+    }
+
+    function createPenaltyBurst(point) {
+      penaltyParticles = Array.from({ length: 14 }, function () {
+        const angle = Math.random() * FULL_TURN;
+        const speed = 24 + Math.random() * 62;
+        return {
+          x: point.x,
+          y: point.y,
+          velocityX: Math.cos(angle) * speed,
+          velocityY: Math.sin(angle) * speed,
+          life: 0,
+          lifetime: 0.35 + Math.random() * 0.35,
+          radius: 1.5 + Math.random() * 2.5
+        };
+      });
+    }
+
+    function applyHazardPenalty(point) {
+      lives = Math.max(0, lives - 1);
+      if (livesValue) {
+        livesValue.textContent = String(lives);
+      }
+      penaltyFeedbackTime = HAZARD_FEEDBACK_DURATION;
+      penaltyFeedbackPosition = point;
+      createPenaltyBurst(point);
+
+      if (lives === 0) {
+        if (finalScoreValue) {
+          finalScoreValue.textContent = String(score);
+        }
+        setGameState(GAME_STATES.GAME_OVER);
+      }
+    }
+
+    function resetGame() {
+      RINGS.forEach(function (ring) {
+        ring.rotation = 0;
+      });
+      selectedRingIndex = 1;
+      score = 0;
+      level = 1;
+      lives = STARTING_LIVES;
+      puzzleComplete = false;
+      rotationActionsSinceShift = 0;
+      totalRotationActions = 0;
+      gravityDirectionIndex = 0;
+      gravityAngle = Math.PI / 2;
+      gravityTargetAngle = Math.PI / 2;
+      gravityTransitionStartAngle = Math.PI / 2;
+      gravityTransitionElapsed = GRAVITY_TRANSITION_DURATION;
+      gravityTransitionActive = false;
+      gravityVector = GRAVITY_DIRECTIONS[0];
+      hazards = [createHazard(0)];
+      hazardContacts.clear();
+      celebrationParticles = [];
+      penaltyParticles = [];
+      penaltyFeedbackTime = 0;
+      penaltyFeedbackPosition = { x: 0, y: 0 };
+
+      if (scoreValue) {
+        scoreValue.textContent = "0";
+      }
+      if (levelValue) {
+        levelValue.textContent = "1";
+      }
+      if (livesValue) {
+        livesValue.textContent = String(STARTING_LIVES);
+      }
+      if (finalScoreValue) {
+        finalScoreValue.textContent = "0";
+      }
+      if (alignmentMessage) {
+        alignmentMessage.hidden = true;
+      }
+      updateSelectedRingLabel();
+      updateGravityStatus();
+      updateHazardStatus();
+    }
+
     function createCelebrationBurst() {
       const centerX = width * 0.5;
       const centerY = height * 0.56;
@@ -273,13 +535,18 @@ if (!(canvas instanceof HTMLCanvasElement)) {
         const ring = RINGS[selectedRingIndex];
         ring.rotation = (ring.rotation + direction * RING_ROTATION_STEP + FULL_TURN) % FULL_TURN;
         rotationActionsSinceShift += 1;
+        totalRotationActions += 1;
+        updateHazardLevel();
         if (rotationActionsSinceShift >= ROTATIONS_PER_GRAVITY_SHIFT) {
           shiftGravity();
         } else {
           updateGravityStatus();
         }
         updateSelectedRingLabel();
-        checkPuzzleCompletion();
+        checkHazardInteraction();
+        if (state === GAME_STATES.PLAYING) {
+          checkPuzzleCompletion();
+        }
       }
     }
 
@@ -300,6 +567,7 @@ if (!(canvas instanceof HTMLCanvasElement)) {
 
       if (startButton) {
         startButton.addEventListener("click", function () {
+          resetGame();
           setGameState(GAME_STATES.PLAYING);
         });
       }
@@ -314,12 +582,12 @@ if (!(canvas instanceof HTMLCanvasElement)) {
       }
       if (restartButton) {
         restartButton.addEventListener("click", function () {
+          resetGame();
           setGameState(GAME_STATES.PLAYING);
         });
       }
 
-      updateSelectedRingLabel();
-      updateGravityStatus();
+      resetGame();
       setGameState(GAME_STATES.MENU);
       requestAnimationFrame(gameLoop);
     }
@@ -331,6 +599,9 @@ if (!(canvas instanceof HTMLCanvasElement)) {
 
       elapsedTime += deltaTime;
       updateGravityTransition(deltaTime);
+      if (state === GAME_STATES.PLAYING && !puzzleComplete) {
+        updateHazards(deltaTime);
+      }
 
       particles.forEach(function (particle) {
         const crossWindX = -gravityVector.y * particle.drift;
@@ -359,6 +630,15 @@ if (!(canvas instanceof HTMLCanvasElement)) {
       celebrationParticles = celebrationParticles.filter(function (particle) {
         return particle.life < particle.lifetime;
       });
+      penaltyParticles.forEach(function (particle) {
+        particle.life += deltaTime;
+        particle.x += particle.velocityX * deltaTime;
+        particle.y += particle.velocityY * deltaTime;
+      });
+      penaltyParticles = penaltyParticles.filter(function (particle) {
+        return particle.life < particle.lifetime;
+      });
+      penaltyFeedbackTime = Math.max(0, penaltyFeedbackTime - deltaTime);
     }
 
     function drawStar(x, y, outerRadius, innerRadius, points, color, glow) {
@@ -415,6 +695,53 @@ if (!(canvas instanceof HTMLCanvasElement)) {
 
         context.restore();
       });
+    }
+
+    function drawPenaltyFeedback() {
+      if (penaltyFeedbackTime <= 0) {
+        return;
+      }
+
+      const progress = penaltyFeedbackTime / HAZARD_FEEDBACK_DURATION;
+      const fade = Math.min(1, progress * 2.5);
+      context.save();
+      context.fillStyle = "rgba(140, 32, 24, " + (0.12 * fade) + ")";
+      context.fillRect(0, 0, width, height);
+
+      context.beginPath();
+      context.arc(
+        penaltyFeedbackPosition.x,
+        penaltyFeedbackPosition.y,
+        8 + (1 - progress) * 28,
+        0,
+        FULL_TURN
+      );
+      context.strokeStyle = "rgba(255, 115, 72, " + fade + ")";
+      context.lineWidth = 2;
+      context.shadowColor = "#ff593f";
+      context.shadowBlur = 14;
+      context.stroke();
+      context.shadowBlur = 0;
+
+      penaltyParticles.forEach(function (particle) {
+        const particleFade = 1 - particle.life / particle.lifetime;
+        context.globalAlpha = particleFade;
+        context.beginPath();
+        context.arc(particle.x, particle.y, particle.radius * particleFade, 0, FULL_TURN);
+        context.fillStyle = "#ff8758";
+        context.shadowColor = "#ff4f38";
+        context.shadowBlur = 8;
+        context.fill();
+      });
+
+      context.globalAlpha = fade;
+      context.fillStyle = "#ffd1b2";
+      context.font = "700 12px system-ui, sans-serif";
+      context.textAlign = "center";
+      context.shadowColor = "#ff513d";
+      context.shadowBlur = 12;
+      context.fillText("CHARCOAL BURN — LIFE LOST", width * 0.5, height * 0.92);
+      context.restore();
     }
 
     function drawRing(centerX, centerY, radius, ring, isSelected) {
@@ -537,6 +864,123 @@ if (!(canvas instanceof HTMLCanvasElement)) {
       context.restore();
     }
 
+    function drawHazardZones(centerX, centerY, outerRadius) {
+      hazards.forEach(function (hazard) {
+        const ringRadius = outerRadius * RINGS[hazard.ringIndex].radiusScale;
+        const isDangerous = hazard.phase === "danger";
+        const isWarning = hazard.phase === "warning";
+        const phasePulse = 0.78 + Math.sin(elapsedTime * (isDangerous ? 11 : 6)) * 0.16;
+        const zoneAlpha = isDangerous ? phasePulse : isWarning ? 0.82 : 0.32;
+
+        context.save();
+        context.globalAlpha = zoneAlpha;
+
+        for (let puff = 0; puff < 3; puff += 1) {
+          const angle =
+            hazard.angle +
+            (puff - 1) * hazard.halfWidth * 0.68 +
+            Math.sin(elapsedTime * 1.7 + puff + hazard.id) * 0.025;
+          const puffX = centerX + Math.cos(angle) * ringRadius;
+          const puffY = centerY + Math.sin(angle) * ringRadius;
+          const puffRadius = 13 + puff * 2;
+          const smoke = context.createRadialGradient(
+            puffX,
+            puffY,
+            1,
+            puffX,
+            puffY,
+            puffRadius
+          );
+          smoke.addColorStop(0, "rgba(93, 88, 82, 0.28)");
+          smoke.addColorStop(0.55, "rgba(70, 70, 73, 0.16)");
+          smoke.addColorStop(1, "rgba(54, 57, 64, 0)");
+          context.fillStyle = smoke;
+          context.fillRect(
+            puffX - puffRadius,
+            puffY - puffRadius,
+            puffRadius * 2,
+            puffRadius * 2
+          );
+        }
+
+        context.beginPath();
+        context.arc(
+          centerX,
+          centerY,
+          ringRadius,
+          hazard.angle - hazard.halfWidth,
+          hazard.angle + hazard.halfWidth
+        );
+        context.strokeStyle = isDangerous
+          ? "#ff6846"
+          : isWarning
+            ? "#ffd08a"
+            : "#a78360";
+        context.lineWidth = isDangerous ? 10 : isWarning ? 8 : 5;
+        context.lineCap = "round";
+        context.setLineDash(isWarning ? [3, 5] : []);
+        context.shadowColor = isDangerous ? "#ff4b32" : "#ffad5e";
+        context.shadowBlur = isDangerous ? 16 : isWarning ? 9 : 3;
+        context.stroke();
+        context.setLineDash([]);
+        context.shadowBlur = 0;
+
+        hazard.embers.forEach(function (ember) {
+          const angle =
+            hazard.angle +
+            ember.offset * hazard.halfWidth +
+            Math.sin(ember.phase) * 0.018;
+          const emberRadius = ringRadius + ember.radialOffset;
+          const emberX = centerX + Math.cos(angle) * emberRadius;
+          const emberY = centerY + Math.sin(angle) * emberRadius;
+          const flicker = 0.55 + Math.sin(ember.phase * 2) * 0.3;
+          context.beginPath();
+          context.arc(emberX, emberY, ember.radius, 0, FULL_TURN);
+          context.fillStyle = isDangerous ? "#ff8050" : "#e4ae69";
+          context.shadowColor = isDangerous ? "#ff4b32" : "#ffb45c";
+          context.shadowBlur = ember.radius * 5 * flicker;
+          context.fill();
+        });
+
+        if (isDangerous || isWarning) {
+          const labelRadius = ringRadius + 18;
+          const labelX = Math.max(
+            32,
+            Math.min(width - 32, centerX + Math.cos(hazard.angle) * labelRadius)
+          );
+          const labelY = Math.max(
+            12,
+            Math.min(height - 10, centerY + Math.sin(hazard.angle) * labelRadius + 12)
+          );
+          context.font = "700 9px system-ui, sans-serif";
+          context.textAlign = "center";
+          context.lineWidth = 3;
+          context.strokeStyle = "rgba(12, 16, 23, 0.92)";
+          context.strokeText(isDangerous ? "DRAFT!" : "WARNING", labelX, labelY);
+          context.fillStyle = isDangerous ? "#ff9b7b" : "#ffe0a2";
+          context.shadowColor = isDangerous ? "#ff4b32" : "#ffad5e";
+          context.shadowBlur = 7;
+          context.fillText(isDangerous ? "DRAFT!" : "WARNING", labelX, labelY);
+          context.shadowBlur = 0;
+        }
+
+        context.restore();
+      });
+    }
+
+    function drawControlSigil() {
+      const point = getControlPoint(selectedRingIndex);
+      drawStar(
+        point.x,
+        point.y,
+        5.2,
+        2.1,
+        4,
+        "#fff0bc",
+        "rgba(255, 129, 55, 0.98)"
+      );
+    }
+
     function drawGravityIndicator(centerX, centerY, outerRadius) {
       const indicatorRadius = Math.max(12, Math.min(20, outerRadius * 0.075));
       const indicatorX = centerX + outerRadius * 1.12;
@@ -608,6 +1052,8 @@ if (!(canvas instanceof HTMLCanvasElement)) {
           index === selectedRingIndex
         );
       });
+      drawHazardZones(centerX, centerY, outerRadius);
+      drawControlSigil();
       drawGravityIndicator(centerX, centerY, outerRadius);
 
       for (let starIndex = 0; starIndex < 8; starIndex += 1) {
@@ -707,6 +1153,7 @@ if (!(canvas instanceof HTMLCanvasElement)) {
         drawAstrolabe();
         drawCelebrationParticles();
       }
+      drawPenaltyFeedback();
     }
 
     function gameLoop(timestamp) {
