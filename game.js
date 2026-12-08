@@ -11,10 +11,18 @@ const MAX_DELTA_TIME = 0.05;
 const MAX_PIXEL_RATIO = 2;
 const PARTICLE_COUNT = 36;
 const RING_ROTATION_STEP = Math.PI / 24;
+const ROTATIONS_PER_GRAVITY_SHIFT = 5;
+const GRAVITY_TRANSITION_DURATION = 0.65;
 const ALIGNMENT_TOLERANCE = RING_ROTATION_STEP * 0.48;
 const ALIGNMENT_REWARD = 500;
 const CELEBRATION_PARTICLE_COUNT = 48;
 const FULL_TURN = Math.PI * 2;
+const GRAVITY_DIRECTIONS = [
+  { label: "Down", x: 0, y: 1 },
+  { label: "Left", x: -1, y: 0 },
+  { label: "Up", x: 0, y: -1 },
+  { label: "Right", x: 1, y: 0 }
+];
 const RINGS = [
   {
     label: "Outer",
@@ -61,11 +69,21 @@ if (!(canvas instanceof HTMLCanvasElement)) {
     const selectedRingValue = document.getElementById("selectedRingValue");
     const scoreValue = document.getElementById("scoreValue");
     const alignmentMessage = document.getElementById("alignmentMessage");
+    const gravityValue = document.getElementById("gravityValue");
+    const gravityWarning = document.getElementById("gravityWarning");
 
     let state = GAME_STATES.MENU;
     let selectedRingIndex = 1;
     let score = 0;
     let puzzleComplete = false;
+    let rotationActionsSinceShift = 0;
+    let gravityDirectionIndex = 0;
+    let gravityAngle = Math.PI / 2;
+    let gravityTargetAngle = Math.PI / 2;
+    let gravityTransitionStartAngle = Math.PI / 2;
+    let gravityTransitionElapsed = GRAVITY_TRANSITION_DURATION;
+    let gravityTransitionActive = false;
+    let gravityVector = { x: 0, y: 1 };
     let width = 0;
     let height = 0;
     let pixelRatio = 1;
@@ -96,10 +114,10 @@ if (!(canvas instanceof HTMLCanvasElement)) {
       context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
     }
 
-    function createParticle(randomY) {
+    function createParticle() {
       return {
         x: Math.random() * width,
-        y: randomY ? Math.random() * height : height + Math.random() * 12,
+        y: Math.random() * height,
         radius: 0.7 + Math.random() * 2.1,
         speed: 8 + Math.random() * 22,
         drift: (Math.random() - 0.5) * 9,
@@ -137,6 +155,58 @@ if (!(canvas instanceof HTMLCanvasElement)) {
       if (selectedRingValue) {
         const ring = RINGS[selectedRingIndex];
         selectedRingValue.textContent = ring.label + (isRingAligned(ring) ? " · Aligned" : "");
+      }
+    }
+
+    function updateGravityStatus() {
+      if (gravityValue) {
+        gravityValue.textContent = GRAVITY_DIRECTIONS[gravityDirectionIndex].label;
+      }
+
+      if (gravityWarning) {
+        const rotationsUntilShift = ROTATIONS_PER_GRAVITY_SHIFT - rotationActionsSinceShift;
+        const shouldWarn = rotationsUntilShift === 1;
+        gravityWarning.hidden = !shouldWarn;
+        if (shouldWarn) {
+          gravityWarning.textContent = "GRAVITY SHIFT IN 1 ROTATION";
+        }
+      }
+    }
+
+    function shiftGravity() {
+      rotationActionsSinceShift = 0;
+      gravityDirectionIndex = (gravityDirectionIndex + 1) % GRAVITY_DIRECTIONS.length;
+      gravityTransitionStartAngle = gravityAngle;
+      gravityTargetAngle += Math.PI / 2;
+      gravityTransitionElapsed = 0;
+      gravityTransitionActive = true;
+
+      if (gravityWarning) {
+        gravityWarning.hidden = true;
+      }
+      updateGravityStatus();
+    }
+
+    function updateGravityTransition(deltaTime) {
+      if (!gravityTransitionActive) {
+        return;
+      }
+
+      gravityTransitionElapsed = Math.min(
+        gravityTransitionElapsed + deltaTime,
+        GRAVITY_TRANSITION_DURATION
+      );
+      const progress = gravityTransitionElapsed / GRAVITY_TRANSITION_DURATION;
+      const easedProgress = progress * progress * (3 - 2 * progress);
+      gravityAngle =
+        gravityTransitionStartAngle +
+        (gravityTargetAngle - gravityTransitionStartAngle) * easedProgress;
+      gravityVector = { x: Math.cos(gravityAngle), y: Math.sin(gravityAngle) };
+
+      if (progress === 1) {
+        gravityVector = GRAVITY_DIRECTIONS[gravityDirectionIndex];
+        gravityAngle = gravityTargetAngle;
+        gravityTransitionActive = false;
       }
     }
 
@@ -202,6 +272,12 @@ if (!(canvas instanceof HTMLCanvasElement)) {
         const direction = event.key === "ArrowRight" ? 1 : -1;
         const ring = RINGS[selectedRingIndex];
         ring.rotation = (ring.rotation + direction * RING_ROTATION_STEP + FULL_TURN) % FULL_TURN;
+        rotationActionsSinceShift += 1;
+        if (rotationActionsSinceShift >= ROTATIONS_PER_GRAVITY_SHIFT) {
+          shiftGravity();
+        } else {
+          updateGravityStatus();
+        }
         updateSelectedRingLabel();
         checkPuzzleCompletion();
       }
@@ -210,7 +286,7 @@ if (!(canvas instanceof HTMLCanvasElement)) {
     function init() {
       resizeCanvas();
       particles = Array.from({ length: PARTICLE_COUNT }, function () {
-        return createParticle(true);
+        return createParticle();
       });
 
       if (typeof ResizeObserver !== "undefined") {
@@ -243,6 +319,7 @@ if (!(canvas instanceof HTMLCanvasElement)) {
       }
 
       updateSelectedRingLabel();
+      updateGravityStatus();
       setGameState(GAME_STATES.MENU);
       requestAnimationFrame(gameLoop);
     }
@@ -253,19 +330,24 @@ if (!(canvas instanceof HTMLCanvasElement)) {
       }
 
       elapsedTime += deltaTime;
+      updateGravityTransition(deltaTime);
 
       particles.forEach(function (particle) {
-        particle.y -= particle.speed * deltaTime;
-        particle.x += particle.drift * deltaTime;
+        const crossWindX = -gravityVector.y * particle.drift;
+        const crossWindY = gravityVector.x * particle.drift;
+        particle.x += (gravityVector.x * particle.speed + crossWindX) * deltaTime;
+        particle.y += (gravityVector.y * particle.speed + crossWindY) * deltaTime;
         particle.phase += deltaTime * 2;
 
-        if (particle.y + particle.radius < 0) {
-          Object.assign(particle, createParticle(false));
-        }
         if (particle.x < -particle.radius) {
           particle.x = width + particle.radius;
         } else if (particle.x > width + particle.radius) {
           particle.x = -particle.radius;
+        }
+        if (particle.y < -particle.radius) {
+          particle.y = height + particle.radius;
+        } else if (particle.y > height + particle.radius) {
+          particle.y = -particle.radius;
         }
       });
 
@@ -455,6 +537,40 @@ if (!(canvas instanceof HTMLCanvasElement)) {
       context.restore();
     }
 
+    function drawGravityIndicator(centerX, centerY, outerRadius) {
+      const indicatorRadius = Math.max(12, Math.min(20, outerRadius * 0.075));
+      const indicatorX = centerX + outerRadius * 1.12;
+      const indicatorY = centerY - outerRadius * 0.78;
+      const directionAngle = Math.atan2(gravityVector.y, gravityVector.x);
+
+      context.save();
+      context.beginPath();
+      context.arc(indicatorX, indicatorY, indicatorRadius, 0, FULL_TURN);
+      context.fillStyle = "rgba(12, 17, 26, 0.88)";
+      context.strokeStyle = "rgba(223, 188, 120, 0.72)";
+      context.lineWidth = 1;
+      context.shadowColor = "rgba(255, 151, 72, 0.58)";
+      context.shadowBlur = gravityTransitionActive ? 12 : 6;
+      context.fill();
+      context.stroke();
+      context.shadowBlur = 0;
+
+      context.translate(indicatorX, indicatorY);
+      context.rotate(directionAngle);
+      context.beginPath();
+      context.moveTo(-indicatorRadius * 0.4, 0);
+      context.lineTo(indicatorRadius * 0.35, 0);
+      context.moveTo(indicatorRadius * 0.08, -indicatorRadius * 0.24);
+      context.lineTo(indicatorRadius * 0.38, 0);
+      context.lineTo(indicatorRadius * 0.08, indicatorRadius * 0.24);
+      context.strokeStyle = "#ffd58a";
+      context.lineWidth = 1.7;
+      context.lineCap = "round";
+      context.lineJoin = "round";
+      context.stroke();
+      context.restore();
+    }
+
     function drawAstrolabe() {
       const outerRadius = Math.min(width, height) * 0.37;
       const centerX = width * 0.5;
@@ -492,6 +608,7 @@ if (!(canvas instanceof HTMLCanvasElement)) {
           index === selectedRingIndex
         );
       });
+      drawGravityIndicator(centerX, centerY, outerRadius);
 
       for (let starIndex = 0; starIndex < 8; starIndex += 1) {
         const angle = (starIndex / 8) * FULL_TURN - Math.PI / 8;

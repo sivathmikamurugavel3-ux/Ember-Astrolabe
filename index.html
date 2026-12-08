@@ -38,7 +38,11 @@
           <p>Score: <output id="scoreValue" aria-live="polite">0</output></p>
           <p>Level: <output id="levelValue">1</output></p>
           <p>Lives: <output id="livesValue">3</output></p>
+          <p class="gravity-status">Gravity: <output id="gravityValue" aria-live="polite">Down</output></p>
           <p class="selected-ring">Selected: <output id="selectedRingValue" aria-live="polite">Middle</output></p>
+          <p class="gravity-warning" id="gravityWarning" role="status" aria-live="assertive" hidden>
+            GRAVITY SHIFT IN 1 ROTATION
+          </p>
           <p class="controls-hint" id="controlsHint">
             &uarr; / &darr; Select ring &nbsp; &middot; &nbsp; &larr; / &rarr; Rotate
           </p>

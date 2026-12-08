@@ -265,6 +265,28 @@ button:focus-visible {
   font-weight: 700;
 }
 
+.game-hud .gravity-status output {
+  color: #b9d1ef;
+  font-weight: 700;
+  transition: color 250ms ease;
+}
+
+.game-hud .gravity-warning {
+  flex: 1 0 100%;
+  margin-top: -0.5rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid rgb(255 173 82 / 42%);
+  border-radius: 0.35rem;
+  color: #ffd08b;
+  background: rgb(104 50 24 / 42%);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-align: center;
+  white-space: normal;
+  animation: gravity-warning-pulse 650ms ease-in-out infinite alternate;
+}
+
 .game-hud .controls-hint {
   flex: 1 0 100%;
   margin-top: -0.5rem;
@@ -324,31 +346,41 @@ button:focus-visible {
     transform: translate(-50%, -50%) translateY(0.6rem) scale(0.98);
   }
 
-  @keyframes alignment-arrive {
-    from {
-      opacity: 0;
-      transform: translate(-50%, 0.6rem) scale(0.96);
-    }
-
-    to {
-      opacity: 1;
-      transform: translate(-50%, 0) scale(1);
-    }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
   }
+}
 
-  @keyframes alignment-glow {
-    from {
-      box-shadow: 0 0 1.1rem rgb(255 131 48 / 28%), inset 0 0 0.6rem rgb(255 185 84 / 7%);
-    }
-
-    to {
-      box-shadow: 0 0 2rem rgb(255 131 48 / 56%), inset 0 0 1.25rem rgb(255 185 84 / 16%);
-    }
+@keyframes alignment-arrive {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 0.6rem) scale(0.96);
   }
 
   to {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+@keyframes alignment-glow {
+  from {
+    box-shadow: 0 0 1.1rem rgb(255 131 48 / 28%), inset 0 0 0.6rem rgb(255 185 84 / 7%);
+  }
+
+  to {
+    box-shadow: 0 0 2rem rgb(255 131 48 / 56%), inset 0 0 1.25rem rgb(255 185 84 / 16%);
+  }
+}
+
+@keyframes gravity-warning-pulse {
+  from {
+    box-shadow: 0 0 0.2rem rgb(255 139 54 / 16%);
+  }
+
+  to {
+    box-shadow: 0 0 0.9rem rgb(255 139 54 / 58%);
   }
 }
 
