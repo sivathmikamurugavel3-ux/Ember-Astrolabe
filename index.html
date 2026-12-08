@@ -20,6 +20,8 @@
           width="800"
           height="600"
           aria-label="Ember Astrolabe game board"
+          aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight"
+          tabindex="0"
         >
           Your browser does not support the canvas element.
         </canvas>
@@ -36,7 +38,21 @@
           <p>Score: <output id="scoreValue" aria-live="polite">0</output></p>
           <p>Level: <output id="levelValue">1</output></p>
           <p>Lives: <output id="livesValue">3</output></p>
+          <p class="selected-ring">Selected: <output id="selectedRingValue" aria-live="polite">Middle</output></p>
+          <p class="controls-hint" id="controlsHint">
+            &uarr; / &darr; Select ring &nbsp; &middot; &nbsp; &larr; / &rarr; Rotate
+          </p>
           <button type="button" id="pauseButton" aria-label="Pause game">Pause</button>
+        </section>
+
+        <section
+          class="alignment-message"
+          id="alignmentMessage"
+          role="status"
+          aria-live="polite"
+          hidden
+        >
+          <h2>CELESTIAL ALIGNMENT COMPLETE!</h2>
         </section>
 
         <section class="game-over" id="gameOver" aria-labelledby="gameOverTitle" hidden>

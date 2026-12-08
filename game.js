@@ -10,6 +10,37 @@ const GAME_STATES = Object.freeze({
 const MAX_DELTA_TIME = 0.05;
 const MAX_PIXEL_RATIO = 2;
 const PARTICLE_COUNT = 36;
+const RING_ROTATION_STEP = Math.PI / 24;
+const ALIGNMENT_TOLERANCE = RING_ROTATION_STEP * 0.48;
+const ALIGNMENT_REWARD = 500;
+const CELEBRATION_PARTICLE_COUNT = 48;
+const FULL_TURN = Math.PI * 2;
+const RINGS = [
+  {
+    label: "Outer",
+    radiusScale: 1,
+    divisions: 48,
+    majorEvery: 6,
+    rotation: 0,
+    targetRotation: RING_ROTATION_STEP * 6
+  },
+  {
+    label: "Middle",
+    radiusScale: 0.72,
+    divisions: 36,
+    majorEvery: 6,
+    rotation: 0,
+    targetRotation: RING_ROTATION_STEP * 12
+  },
+  {
+    label: "Inner",
+    radiusScale: 0.44,
+    divisions: 24,
+    majorEvery: 4,
+    rotation: 0,
+    targetRotation: RING_ROTATION_STEP * 18
+  }
+];
 
 const canvas = document.getElementById("gameCanvas");
 
@@ -27,14 +58,21 @@ if (!(canvas instanceof HTMLCanvasElement)) {
     const startButton = document.getElementById("startButton");
     const pauseButton = document.getElementById("pauseButton");
     const restartButton = document.getElementById("restartButton");
+    const selectedRingValue = document.getElementById("selectedRingValue");
+    const scoreValue = document.getElementById("scoreValue");
+    const alignmentMessage = document.getElementById("alignmentMessage");
 
     let state = GAME_STATES.MENU;
+    let selectedRingIndex = 1;
+    let score = 0;
+    let puzzleComplete = false;
     let width = 0;
     let height = 0;
     let pixelRatio = 1;
     let elapsedTime = 0;
     let lastFrameTime = 0;
     let particles = [];
+    let celebrationParticles = [];
     let resizeObserver = null;
 
     function resizeCanvas() {
@@ -89,6 +127,86 @@ if (!(canvas instanceof HTMLCanvasElement)) {
       }
     }
 
+    function isRingAligned(ring) {
+      const difference = ring.rotation - ring.targetRotation;
+      const shortestDifference = Math.atan2(Math.sin(difference), Math.cos(difference));
+      return Math.abs(shortestDifference) <= ALIGNMENT_TOLERANCE;
+    }
+
+    function updateSelectedRingLabel() {
+      if (selectedRingValue) {
+        const ring = RINGS[selectedRingIndex];
+        selectedRingValue.textContent = ring.label + (isRingAligned(ring) ? " · Aligned" : "");
+      }
+    }
+
+    function createCelebrationBurst() {
+      const centerX = width * 0.5;
+      const centerY = height * 0.56;
+
+      celebrationParticles = Array.from({ length: CELEBRATION_PARTICLE_COUNT }, function (_, index) {
+        const angle = (index / CELEBRATION_PARTICLE_COUNT) * FULL_TURN + (Math.random() - 0.5) * 0.12;
+        const speed = 26 + Math.random() * 86;
+        return {
+          x: centerX,
+          y: centerY,
+          velocityX: Math.cos(angle) * speed,
+          velocityY: Math.sin(angle) * speed,
+          life: 0,
+          lifetime: 0.9 + Math.random() * 0.8,
+          radius: 1.4 + Math.random() * 3.2,
+          isStar: index % 4 === 0
+        };
+      });
+    }
+
+    function checkPuzzleCompletion() {
+      if (puzzleComplete || !RINGS.every(isRingAligned)) {
+        return;
+      }
+
+      puzzleComplete = true;
+      score += ALIGNMENT_REWARD;
+      if (scoreValue) {
+        scoreValue.textContent = String(score);
+      }
+      if (alignmentMessage) {
+        alignmentMessage.hidden = false;
+      }
+      createCelebrationBurst();
+      updateSelectedRingLabel();
+    }
+
+    function handleKeyDown(event) {
+      const arrowKeys = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
+      if (!arrowKeys.includes(event.key)) {
+        return;
+      }
+
+      if (state !== GAME_STATES.PLAYING && state !== GAME_STATES.PAUSED) {
+        return;
+      }
+
+      event.preventDefault();
+      if (state !== GAME_STATES.PLAYING || puzzleComplete) {
+        return;
+      }
+
+      if (event.key === "ArrowUp") {
+        selectedRingIndex = (selectedRingIndex - 1 + RINGS.length) % RINGS.length;
+        updateSelectedRingLabel();
+      } else if (event.key === "ArrowDown") {
+        selectedRingIndex = (selectedRingIndex + 1) % RINGS.length;
+        updateSelectedRingLabel();
+      } else {
+        const direction = event.key === "ArrowRight" ? 1 : -1;
+        const ring = RINGS[selectedRingIndex];
+        ring.rotation = (ring.rotation + direction * RING_ROTATION_STEP + FULL_TURN) % FULL_TURN;
+        updateSelectedRingLabel();
+        checkPuzzleCompletion();
+      }
+    }
+
     function init() {
       resizeCanvas();
       particles = Array.from({ length: PARTICLE_COUNT }, function () {
@@ -101,6 +219,8 @@ if (!(canvas instanceof HTMLCanvasElement)) {
       } else {
         window.addEventListener("resize", resizeCanvas);
       }
+
+      document.addEventListener("keydown", handleKeyDown);
 
       if (startButton) {
         startButton.addEventListener("click", function () {
@@ -122,7 +242,8 @@ if (!(canvas instanceof HTMLCanvasElement)) {
         });
       }
 
-      setGameState(state);
+      updateSelectedRingLabel();
+      setGameState(GAME_STATES.MENU);
       requestAnimationFrame(gameLoop);
     }
 
@@ -147,6 +268,286 @@ if (!(canvas instanceof HTMLCanvasElement)) {
           particle.x = -particle.radius;
         }
       });
+
+      celebrationParticles.forEach(function (particle) {
+        particle.life += deltaTime;
+        particle.x += particle.velocityX * deltaTime;
+        particle.y += particle.velocityY * deltaTime;
+      });
+      celebrationParticles = celebrationParticles.filter(function (particle) {
+        return particle.life < particle.lifetime;
+      });
+    }
+
+    function drawStar(x, y, outerRadius, innerRadius, points, color, glow) {
+      context.save();
+      context.translate(x, y);
+      context.beginPath();
+
+      for (let point = 0; point < points * 2; point += 1) {
+        const angle = -Math.PI / 2 + (point * Math.PI) / points;
+        const radius = point % 2 === 0 ? outerRadius : innerRadius;
+        const pointX = Math.cos(angle) * radius;
+        const pointY = Math.sin(angle) * radius;
+        if (point === 0) {
+          context.moveTo(pointX, pointY);
+        } else {
+          context.lineTo(pointX, pointY);
+        }
+      }
+
+      context.closePath();
+      context.fillStyle = color;
+      context.shadowColor = glow;
+      context.shadowBlur = outerRadius * 2;
+      context.fill();
+      context.restore();
+    }
+
+    function drawCelebrationParticles() {
+      celebrationParticles.forEach(function (particle) {
+        const progress = particle.life / particle.lifetime;
+        const fade = 1 - progress;
+        const twinkle = 0.75 + Math.sin(particle.life * 18) * 0.25;
+        context.save();
+        context.globalAlpha = fade * twinkle;
+
+        if (particle.isStar) {
+          drawStar(
+            particle.x,
+            particle.y,
+            particle.radius * (1 - progress * 0.45),
+            particle.radius * 0.35,
+            4,
+            "#ffe3a0",
+            "rgba(255, 139, 54, 0.95)"
+          );
+        } else {
+          context.beginPath();
+          context.arc(particle.x, particle.y, particle.radius * (1 - progress * 0.55), 0, FULL_TURN);
+          context.fillStyle = "#ffad58";
+          context.shadowColor = "#ff7836";
+          context.shadowBlur = particle.radius * 5;
+          context.fill();
+        }
+
+        context.restore();
+      });
+    }
+
+    function drawRing(centerX, centerY, radius, ring, isSelected) {
+      const isAligned = isRingAligned(ring);
+      context.save();
+      context.translate(centerX, centerY);
+
+      context.save();
+      context.rotate(-Math.PI / 2 + ring.targetRotation);
+      context.beginPath();
+      context.moveTo(0, -radius - 7);
+      context.lineTo(0, -radius + 7);
+      context.strokeStyle = isAligned ? "#fff0bc" : "rgba(224, 187, 111, 0.72)";
+      context.lineWidth = isAligned ? 2 : 1.2;
+      context.shadowColor = isAligned ? "rgba(255, 190, 92, 0.95)" : "rgba(222, 174, 88, 0.48)";
+      context.shadowBlur = isAligned ? 14 : 5;
+      context.stroke();
+      drawStar(
+        0,
+        -radius - 11,
+        isAligned ? 5 : 3.6,
+        isAligned ? 2.2 : 1.5,
+        4,
+        isAligned ? "#fff0bc" : "#dfbd7d",
+        isAligned ? "rgba(255, 177, 69, 0.95)" : "rgba(221, 172, 91, 0.55)"
+      );
+      context.restore();
+
+      context.rotate(ring.rotation);
+
+      if (isAligned) {
+        context.beginPath();
+        context.arc(0, 0, radius + 7, 0, FULL_TURN);
+        context.strokeStyle = "rgba(255, 211, 135, 0.76)";
+        context.lineWidth = 1.2;
+        context.setLineDash([2, 8]);
+        context.shadowColor = "rgba(255, 185, 90, 0.8)";
+        context.shadowBlur = 9;
+        context.stroke();
+        context.setLineDash([]);
+        context.shadowBlur = 0;
+      }
+
+      if (isSelected) {
+        context.beginPath();
+        context.arc(0, 0, radius + 10, 0, FULL_TURN);
+        context.strokeStyle = "rgba(255, 150, 66, 0.78)";
+        context.lineWidth = 1.5;
+        context.setLineDash([3, 7]);
+        context.shadowColor = "rgba(255, 116, 46, 0.9)";
+        context.shadowBlur = 13;
+        context.stroke();
+        context.setLineDash([]);
+        context.shadowBlur = 0;
+      }
+
+      context.beginPath();
+      context.arc(0, 0, radius, 0, FULL_TURN);
+      context.strokeStyle = isAligned
+        ? "#ffe3a0"
+        : isSelected
+          ? "#f5ca7a"
+          : "rgba(197, 158, 91, 0.78)";
+      context.lineWidth = isAligned ? 3 : isSelected ? 2.8 : 2;
+      context.shadowColor = isAligned
+        ? "rgba(255, 192, 89, 0.95)"
+        : isSelected
+          ? "rgba(255, 153, 66, 0.85)"
+          : "rgba(213, 171, 96, 0.38)";
+      context.shadowBlur = isAligned ? 16 : isSelected ? 12 : 5;
+      context.stroke();
+      context.shadowBlur = 0;
+
+      context.beginPath();
+      context.arc(0, 0, radius - 4, 0, FULL_TURN);
+      context.strokeStyle = "rgba(143, 111, 66, 0.62)";
+      context.lineWidth = 0.8;
+      context.stroke();
+
+      context.beginPath();
+      context.arc(0, 0, radius + 4, 0, FULL_TURN);
+      context.strokeStyle = "rgba(222, 186, 116, 0.58)";
+      context.lineWidth = 0.8;
+      context.stroke();
+
+      for (let mark = 0; mark < ring.divisions; mark += 1) {
+        const isMajor = mark % ring.majorEvery === 0;
+        const isCardinal = mark % (ring.divisions / 4) === 0;
+        const innerMark = radius - (isMajor ? 6 : 2.5);
+        const outerMark = radius + (isMajor ? 6 : 2.5);
+        const angle = (mark / ring.divisions) * FULL_TURN;
+
+        context.save();
+        context.rotate(angle);
+        context.beginPath();
+        context.moveTo(0, -innerMark);
+        context.lineTo(0, -outerMark);
+        context.strokeStyle = isCardinal
+          ? "#ffd78b"
+          : isMajor
+            ? "rgba(231, 194, 123, 0.92)"
+            : "rgba(190, 160, 111, 0.64)";
+        context.lineWidth = isCardinal ? 2 : isMajor ? 1.5 : 0.8;
+        context.stroke();
+
+        if (isMajor) {
+          drawStar(
+            0,
+            -radius,
+            isCardinal ? 4 : 2.4,
+            isCardinal ? 1.8 : 1,
+            4,
+            isSelected ? "#ffbd68" : "#dfbd7d",
+            isSelected ? "rgba(255, 127, 48, 0.9)" : "rgba(220, 174, 93, 0.4)"
+          );
+        }
+        context.restore();
+      }
+
+      context.restore();
+    }
+
+    function drawAstrolabe() {
+      const outerRadius = Math.min(width, height) * 0.37;
+      const centerX = width * 0.5;
+      const centerY = height * 0.56;
+
+      if (outerRadius < 24) {
+        return;
+      }
+
+      const backplate = context.createRadialGradient(
+        centerX,
+        centerY,
+        outerRadius * 0.12,
+        centerX,
+        centerY,
+        outerRadius * 1.18
+      );
+      backplate.addColorStop(0, "rgba(30, 34, 43, 0.16)");
+      backplate.addColorStop(0.72, "rgba(17, 21, 29, 0.1)");
+      backplate.addColorStop(1, "rgba(9, 13, 22, 0)");
+      context.fillStyle = backplate;
+      context.fillRect(
+        centerX - outerRadius * 1.2,
+        centerY - outerRadius * 1.2,
+        outerRadius * 2.4,
+        outerRadius * 2.4
+      );
+
+      RINGS.forEach(function (ring, index) {
+        drawRing(
+          centerX,
+          centerY,
+          outerRadius * ring.radiusScale,
+          ring,
+          index === selectedRingIndex
+        );
+      });
+
+      for (let starIndex = 0; starIndex < 8; starIndex += 1) {
+        const angle = (starIndex / 8) * FULL_TURN - Math.PI / 8;
+        const starRadius = outerRadius * 1.1;
+        const pulse = 0.72 + Math.sin(elapsedTime * 2 + starIndex) * 0.18;
+        drawStar(
+          centerX + Math.cos(angle) * starRadius,
+          centerY + Math.sin(angle) * starRadius,
+          2.6 * pulse,
+          0.9 * pulse,
+          4,
+          "rgba(255, 183, 99, 0.88)",
+          "rgba(255, 117, 48, 0.75)"
+        );
+      }
+
+      const hubRadius = outerRadius * 0.18;
+      context.beginPath();
+      context.arc(centerX, centerY, hubRadius, 0, FULL_TURN);
+      context.fillStyle = "rgba(16, 20, 28, 0.92)";
+      context.fill();
+      context.strokeStyle = "rgba(228, 185, 106, 0.88)";
+      context.lineWidth = 1.7;
+      context.shadowColor = "rgba(255, 135, 56, 0.65)";
+      context.shadowBlur = 10;
+      context.stroke();
+      context.shadowBlur = 0;
+
+      context.beginPath();
+      context.arc(centerX, centerY, hubRadius * 0.72, 0, FULL_TURN);
+      context.strokeStyle = "rgba(183, 143, 80, 0.7)";
+      context.lineWidth = 1;
+      context.stroke();
+
+      const starSize = Math.max(8, outerRadius * 0.105);
+      context.save();
+      context.translate(centerX, centerY);
+      context.rotate(elapsedTime * 0.12);
+      drawStar(
+        0,
+        0,
+        starSize,
+        starSize * 0.34,
+        8,
+        "#ffc56f",
+        "rgba(255, 112, 42, 0.95)"
+      );
+      context.restore();
+
+      context.beginPath();
+      context.arc(centerX, centerY, 2.5, 0, FULL_TURN);
+      context.fillStyle = "#fff0bc";
+      context.shadowColor = "#ff8b45";
+      context.shadowBlur = 12;
+      context.fill();
+      context.shadowBlur = 0;
     }
 
     function render() {
@@ -177,7 +578,7 @@ if (!(canvas instanceof HTMLCanvasElement)) {
       particles.forEach(function (particle) {
         const flicker = 0.55 + Math.sin(particle.phase + elapsedTime) * 0.25;
         context.beginPath();
-        context.arc(particle.x, particle.y, particle.radius, 0, Math.PI * 2);
+        context.arc(particle.x, particle.y, particle.radius, 0, FULL_TURN);
         context.fillStyle = "rgba(255, 151, 72, " + particle.glow * flicker + ")";
         context.shadowBlur = particle.radius * 5;
         context.shadowColor = "rgba(255, 108, 38, 0.55)";
@@ -185,6 +586,10 @@ if (!(canvas instanceof HTMLCanvasElement)) {
       });
 
       context.shadowBlur = 0;
+      if (state === GAME_STATES.PLAYING || state === GAME_STATES.PAUSED) {
+        drawAstrolabe();
+        drawCelebrationParticles();
+      }
     }
 
     function gameLoop(timestamp) {
