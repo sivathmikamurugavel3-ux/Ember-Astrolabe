@@ -1,0 +1,279 @@
+:root {
+  color-scheme: dark;
+  --color-night: #090d17;
+  --color-navy: #101827;
+  --color-charcoal: #17191f;
+  --color-panel: rgb(18 23 34 / 94%);
+  --color-panel-border: rgb(205 151 75 / 38%);
+  --color-text: #f0e8d8;
+  --color-muted: #b6ad9e;
+  --color-ember: #ff7a32;
+  --color-ember-bright: #ffad52;
+  --color-gold: #d7b76b;
+  --shadow-deep: 0 1.5rem 5rem rgb(0 0 0 / 48%);
+  --stage-width: 58rem;
+  --stage-radius: 1.25rem;
+  --transition-standard: 180ms ease;
+}
+
+*
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  min-width: 320px;
+  min-height: 100%;
+  background: var(--color-night);
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  color: var(--color-text);
+  background:
+    radial-gradient(ellipse at 50% 70%, rgb(94 44 24 / 22%), transparent 48%),
+    radial-gradient(ellipse at 50% -15%, rgb(39 62 91 / 45%), transparent 55%),
+    linear-gradient(155deg, #0d1421 0%, var(--color-night) 62%, #151019 100%);
+  font-family: Georgia, "Times New Roman", serif;
+  line-height: 1.5;
+}
+
+body::before {
+  position: fixed;
+  z-index: 0;
+  pointer-events: none;
+  content: "";
+  inset: 0;
+  opacity: 0.22;
+  background-image:
+    radial-gradient(1px 1px at 12% 24%, var(--color-gold) 50%, transparent 100%),
+    radial-gradient(1px 1px at 84% 31%, var(--color-ember-bright) 50%, transparent 100%),
+    radial-gradient(1px 1px at 73% 82%, var(--color-gold) 50%, transparent 100%),
+    radial-gradient(1px 1px at 28% 76%, var(--color-ember) 50%, transparent 100%);
+  background-size: 19rem 17rem;
+}
+
+button {
+  font: inherit;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--color-ember-bright);
+  outline-offset: 4px;
+}
+
+.game-container {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  min-height: 100vh;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(1rem, 3vh, 2rem);
+  padding: clamp(1rem, 4vw, 3rem);
+  overflow: hidden;
+}
+
+.game-header {
+  text-align: center;
+}
+
+.game-header h1 {
+  margin: 0;
+  color: var(--color-gold);
+  font-size: clamp(1.75rem, 4vw, 3rem);
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  line-height: 1.1;
+  text-shadow: 0 0 1.5rem rgb(215 183 107 / 22%);
+}
+
+.game-stage {
+  position: relative;
+  display: grid;
+  width: min(100%, var(--stage-width));
+  aspect-ratio: 4 / 3;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid rgb(215 183 107 / 20%);
+  border-radius: var(--stage-radius);
+  background:
+    radial-gradient(ellipse at 50% 100%, rgb(126 53 24 / 18%), transparent 48%),
+    linear-gradient(145deg, #111a2a, #101117 72%);
+  box-shadow: var(--shadow-deep), 0 0 3rem rgb(255 122 50 / 8%);
+}
+
+#gameCanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background:
+    radial-gradient(ellipse at 50% 55%, rgb(22 31 45 / 55%), transparent 70%),
+    linear-gradient(155deg, #101725, #111116);
+  border: 1px solid rgb(255 122 50 / 44%);
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0 2.5rem rgb(0 0 0 / 38%),
+    0 0 1.25rem rgb(255 122 50 / 13%);
+}
+
+.main-menu,
+.game-over {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  width: min(88%, 31rem);
+  flex-direction: column;
+  align-items: center;
+  padding: clamp(1.5rem, 5vw, 3rem);
+  border: 1px solid var(--color-panel-border);
+  border-radius: 1rem;
+  background:
+    linear-gradient(145deg, rgb(29 34 44 / 96%), var(--color-panel)),
+    var(--color-charcoal);
+  box-shadow: var(--shadow-deep), 0 0 2rem rgb(255 122 50 / 9%);
+  text-align: center;
+  animation: panel-arrive 450ms ease-out both;
+}
+
+.main-menu h2,
+.game-over h2 {
+  margin: 0 0 0.75rem;
+  color: var(--color-ember-bright);
+  font-size: clamp(1.5rem, 4vw, 2.25rem);
+  font-weight: 500;
+}
+
+.main-menu p,
+.game-over p {
+  max-width: 34ch;
+  margin: 0 0 1.5rem;
+  color: var(--color-muted);
+}
+
+#startButton,
+#restartButton,
+#pauseButton {
+  min-height: 2.75rem;
+  padding: 0.65rem 1.4rem;
+  border: 1px solid rgb(255 173 82 / 65%);
+  border-radius: 0.55rem;
+  color: #1a120d;
+  background: linear-gradient(180deg, #ffae5d, #e8712d);
+  box-shadow: 0 0.35rem 1.1rem rgb(255 122 50 / 18%);
+  cursor: pointer;
+  transition:
+    transform var(--transition-standard),
+    filter var(--transition-standard),
+    box-shadow var(--transition-standard);
+}
+
+#startButton:hover,
+#restartButton:hover,
+#pauseButton:hover {
+  filter: brightness(1.12);
+  transform: translateY(-2px);
+  box-shadow: 0 0.5rem 1.4rem rgb(255 122 50 / 28%);
+}
+
+#startButton:active,
+#restartButton:active,
+#pauseButton:active {
+  transform: translateY(0);
+}
+
+.game-hud {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem clamp(0.85rem, 3vw, 1.5rem);
+  border-bottom: 1px solid rgb(215 183 107 / 24%);
+  background: linear-gradient(180deg, rgb(9 13 23 / 92%), rgb(9 13 23 / 65%));
+  color: var(--color-text);
+  font-family: system-ui, sans-serif;
+  font-size: clamp(0.75rem, 2vw, 0.95rem);
+}
+
+.game-hud p {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.game-hud output {
+  color: var(--color-ember-bright);
+  font-variant-numeric: tabular-nums;
+}
+
+#pauseButton {
+  min-height: 2.25rem;
+  padding: 0.35rem 0.85rem;
+  font-size: 0.875rem;
+}
+
+.game-over {
+  z-index: 3;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+@keyframes panel-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(0.6rem) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (max-width: 600px) {
+  .game-container {
+    justify-content: flex-start;
+    gap: 1.25rem;
+    padding: max(1rem, env(safe-area-inset-top)) 0.75rem max(1rem, env(safe-area-inset-bottom));
+  }
+
+  .game-header {
+    padding: 0.5rem 0;
+  }
+
+  .game-stage {
+    width: 100%;
+    aspect-ratio: 3 / 4;
+    border-radius: 0.75rem;
+  }
+
+  .game-hud {
+    flex-wrap: wrap;
+    justify-content: center;
+    padding: 0.65rem 0.5rem;
+  }
+
+  .game-hud p {
+    flex: 1 1 auto;
+    text-align: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
